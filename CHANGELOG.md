@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.148.4] - 2026-11-29
+
 ### Security
 
 - **A chart page ran script from a field name.** `to chart`'s page put
