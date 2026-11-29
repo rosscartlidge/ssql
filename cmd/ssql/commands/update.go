@@ -143,6 +143,7 @@ func RegisterUpdate(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 			var readFields []string // fields the clauses READ: validated against the first record
 			var reads []string            // every field a clause reads, expressions included (createdHere)
 			created := map[string]bool{} // the fields this update assigns
+			var exprChecks []exprCheck    // every expression, checked against the header (checkExprFields)
 
 			for _, clause := range ctx.Clauses {
 				uc := updateClause{}
@@ -175,6 +176,7 @@ func RegisterUpdate(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 				readFields = append(readFields, conditionFields(conditions)...)
 				readFields = append(readFields, exprParamFieldNames(params)...)
 				reads = append(reads, clauseReads(conditions, exprConds, sets, params)...)
+				exprChecks = append(exprChecks, clauseExprChecks(exprConds, sets, params)...)
 				for _, st := range sets {
 					created[st.field] = true
 				}
@@ -231,6 +233,9 @@ func RegisterUpdate(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 			// Field names checked against the header up front (as where);
 			// the first-record check below remains for headerless input.
 			if err := validateFieldsSchema(schemaAndRecords.Schema, readFields, "update"); err != nil {
+				return err
+			}
+			if err := checkExprFields(schemaAndRecords.Schema, "update", exprChecks); err != nil {
 				return err
 			}
 			// A -set target that is a path into a nested value (addr.city)

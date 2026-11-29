@@ -413,6 +413,15 @@ func RegisterWindow(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 			if err := validateFieldsSchema(inputSchema, windowFields, "window"); err != nil {
 				return err
 			}
+			var exprChecks []exprCheck
+			for _, clause := range ctx.Clauses {
+				for _, se := range decodeStreamExprSpecs(clause.Flags["-stream-expr"]) {
+					exprChecks = append(exprChecks, foldExprCheck(se.initExpr, se.everyExpr, se.finalExpr))
+				}
+			}
+			if err := checkExprFields(inputSchema, "window", exprChecks); err != nil {
+				return err
+			}
 
 			// Schema mode answers after the checks exec makes (DFC170).
 			// The header exec builds from the parsed configs; a fold's type

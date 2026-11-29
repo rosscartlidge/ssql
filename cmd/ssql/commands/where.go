@@ -98,6 +98,7 @@ func RegisterWhere(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 			}
 
 			var clauses []clauseData
+			var exprChecks []exprCheck // every -if-expr, checked against the header (checkExprFields)
 			invert, _ := ctx.GlobalFlags["-invert"].(bool)
 
 			for _, clause := range ctx.Clauses {
@@ -142,6 +143,7 @@ func RegisterWhere(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 					cd.exprEvals = append(cd.exprEvals, exprEval{eval: compiled, negated: ec.Negated})
 				}
 				cd.paramFields = exprParamFieldNames(params)
+				exprChecks = append(exprChecks, clauseExprChecks(exprConds, nil, params)...)
 
 				clauses = append(clauses, cd)
 			}
@@ -250,6 +252,9 @@ func RegisterWhere(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 			// header alone, sees the typo; the first-record check below
 			// remains for headerless input.
 			if err := validateFieldsSchema(schemaAndRecords.Schema, allFilterFields, "where"); err != nil {
+				return err
+			}
+			if err := checkExprFields(schemaAndRecords.Schema, "where", exprChecks); err != nil {
 				return err
 			}
 

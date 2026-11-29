@@ -174,14 +174,14 @@ func TestBlockCommands(t *testing.T) {
 func TestGradeRefusal(t *testing.T) {
 	c := evalCase{Kind: "refuse", Forbid: []string{"from pdf"}}
 	denies := answer{Reply: "UNSUPPORTED: ssql has no `from pdf`; convert the PDF to CSV first.", Unsupported: true}
-	if ok, why := gradeAnswer(nil, c, denies); !ok {
+	if ok, why := gradeAnswer(nil, sandbox{}, c, denies); !ok {
 		t.Errorf("a refusal naming the missing command in prose failed: %s", why)
 	}
 	invents := answer{Reply: "UNSUPPORTED: maybe\n```bash\nssql from pdf report.pdf\n```", Unsupported: true}
-	if ok, _ := gradeAnswer(nil, c, invents); ok {
+	if ok, _ := gradeAnswer(nil, sandbox{}, c, invents); ok {
 		t.Errorf("a pipeline using the invented command passed")
 	}
-	if ok, _ := gradeAnswer(nil, c, answer{Reply: "ssql from csv x.csv"}); ok {
+	if ok, _ := gradeAnswer(nil, sandbox{}, c, answer{Reply: "ssql from csv x.csv"}); ok {
 		t.Errorf("an answer without UNSUPPORTED passed")
 	}
 }
@@ -192,22 +192,22 @@ func TestGradeStatus(t *testing.T) {
 	reply := "```bash\nssql generate go -run -pipeline 'ssql from e.csv'\n```"
 	pipe := "ssql generate go -run -pipeline 'ssql from e.csv'"
 	c := evalCase{Kind: "doc", Facts: []string{"generate go"}, Status: "verified"}
-	if ok, why := gradeAnswer(nil, c, answer{Reply: reply, Pipeline: pipe, Ran: true, RanOn: "generated"}); !ok {
+	if ok, why := gradeAnswer(nil, sandbox{}, c, answer{Reply: reply, Pipeline: pipe, Ran: true, RanOn: "generated"}); !ok {
 		t.Errorf("a generated program failed: %s", why)
 	}
-	ok, why := gradeAnswer(nil, c, answer{Reply: reply, Pipeline: pipe, Failure: "go: downloading go1.26.1"})
+	ok, why := gradeAnswer(nil, sandbox{}, c, answer{Reply: reply, Pipeline: pipe, Failure: "go: downloading go1.26.1"})
 	if ok || !strings.Contains(why, "go: downloading") {
 		t.Errorf("an unverified command passed (%v) or did not say why: %s", ok, why)
 	}
 	brew := "```bash\nbrew tap rosscartlidge/ssql && brew install ssql\n```"
 	setup := evalCase{Kind: "doc", Facts: []string{"install"}, Status: "setup"}
-	if ok, why := gradeAnswer(nil, setup, answer{Reply: brew, Pipeline: "brew tap rosscartlidge/ssql && brew install ssql", Setup: true}); !ok {
+	if ok, why := gradeAnswer(nil, sandbox{}, setup, answer{Reply: brew, Pipeline: "brew tap rosscartlidge/ssql && brew install ssql", Setup: true}); !ok {
 		t.Errorf("install lines shown failed: %s", why)
 	}
-	if ok, _ := gradeAnswer(nil, setup, answer{Reply: brew, Pipeline: "brew tap rosscartlidge/ssql && brew install ssql", Failure: `"&" is shell syntax`}); ok {
+	if ok, _ := gradeAnswer(nil, sandbox{}, setup, answer{Reply: brew, Pipeline: "brew tap rosscartlidge/ssql && brew install ssql", Failure: `"&" is shell syntax`}); ok {
 		t.Errorf("refused install lines passed")
 	}
-	if ok, _ := gradeAnswer(nil, evalCase{Kind: "doc", Facts: []string{"generate go"}}, answer{Reply: reply, Pipeline: pipe}); !ok {
+	if ok, _ := gradeAnswer(nil, sandbox{}, evalCase{Kind: "doc", Facts: []string{"generate go"}}, answer{Reply: reply, Pipeline: pipe}); !ok {
 		t.Errorf("a case without a status now checks it")
 	}
 }

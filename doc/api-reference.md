@@ -2230,6 +2230,9 @@ func Run(fn func() error) (err error)             // fn's error, or the pipeline
 func RequireFields(stage string, fields ...string) Filter[Record, Record] // the check exec makes on its first record, for generated record programs: a missing field panics with UnknownFieldsError (ssql.Run reports it); a dotted path is checked by its head; an empty stream passes
 func MissingFields(r Record, fields []string) []string                    // the fields the record's schema lacks, in order, without repeats
 func UnknownFieldsError(stage string, missing, available []string) error  // "<stage> references unknown field(s): a, b (available: …)" — the one wording, shared with exec
+func ExprAggUnknownFields(expression string, fields []string) ([]string, error)          // the names a group-by -expr aggregation reads that a header lacks, by ExprAgg's own env and parse (schema mode's check, DFC170 §7)
+func FoldUnknownFields(initExpr, everyExpr, finalExpr string, fields []string) ([]string, error) // the same for a -stream-expr fold: EVERY sees INIT's state and the fields, FINAL the state alone
+func HeaderHas(fields []string) func(string) bool                                        // a header's name test for those checks: a field, or the head of a dotted path (items for items.qty)
 func Safely[T, U any](f Filter[T, U]) FilterWithErrors[T, U]   // a stage failure becomes the stream's last element, (zero, err)
 ```
 

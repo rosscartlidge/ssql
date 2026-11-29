@@ -422,6 +422,14 @@ largest: `-arg-max name salary top_earner` is "who earns the most"),
 `-arg-min`, and `-collect` for a list. `-first` and `-last` are arrival
 order, so on a file they are the first and last row of each group:
 
+With no FIELDS the whole input is one group. `-arg-max` gives the name
+only, so the top salary itself is its own `-max`:
+
+```bash
+# Who earns the most, and how far above the average
+ssql from employees.csv | ssql group-by -arg-max name salary top_earner -max salary top_salary -avg salary avg_salary | ssql update -set-expr above_avg 'top_salary - avg_salary' | ssql to table
+```
+
 ```bash
 # Who was hired first and last per department, how many cities, and everyone's name
 ssql from employees.csv | ssql group-by dept -first name first_hired -last name last_hired -count-distinct city cities -string-agg name ", " members | ssql to table

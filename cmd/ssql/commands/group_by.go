@@ -70,7 +70,7 @@ func RegisterGroupBy(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 		Variadic().
 		FieldsFromFlag("").
 		Global().
-		Help("Fields to group by").
+		Help("Fields to group by; with none, the whole input is one group").
 		Done().
 		Flag("-count").
 		Arg("result-name").
@@ -417,6 +417,16 @@ func RegisterGroupBy(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 				return err
 			}
 			if err := validateAggSpecs(aggSpecs); err != nil {
+				return err
+			}
+			var exprChecks []exprCheck
+			for _, e := range exprSpecs {
+				exprChecks = append(exprChecks, aggExprCheck(e.expression))
+			}
+			for _, e := range streamExprSpecs {
+				exprChecks = append(exprChecks, foldExprCheck(e.initExpr, e.everyExpr, e.finalExpr))
+			}
+			if err := checkExprFields(inputSchema, "group-by", exprChecks); err != nil {
 				return err
 			}
 

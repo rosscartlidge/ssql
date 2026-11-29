@@ -2,7 +2,7 @@
 
 Reference: DFC170
 Created: 2026-11-15
-Last modified: 2026-11-15
+Last modified: 2026-11-29
 
 [Back to Index](./README.md)
 
@@ -255,3 +255,59 @@ different types.
 - window folds;
 - explode elements;
 - a few expressions over columns of unknown type.
+
+## 7. Field names inside expressions (2026-11-29)
+
+**The gap.** §5 checked every flag argument that names a field.
+Expressions were left out, because their field check runs at the first
+record (`compileExpr`, `lib/runtime/runtime.go`), and schema mode has no
+records. So all six expression flags accepted an unknown field in schema
+mode while exec refused it:
+
+- update `-set-expr` and `-if-expr`;
+- where `-if-expr`;
+- group-by `-expr` and `-stream-expr`;
+- window `-stream-expr`.
+
+Ross hit it through the FAQ (DFC169 §12.23): `update -set-expr diff
+'top_earner_wage - avg_wage'`, after a group-by that made no
+`top_earner_wage`, came back "checked against your columns".
+
+**The fix.** Each command checks its expressions against the input header,
+next to its field-flag check, before any row. That covers exec and schema
+mode alike (`checkExprFields`, `commands/expr_header_check.go`). The check
+follows each expression's own compile scope:
+
+- **A row expression** (`runtime.UnknownExprFields`) uses the
+  first-record check's own rule, now shared (`missingIdentifiers`): the
+  same identifiers, helpers, declared parameters, and the same pass for an
+  expression that handles a missing field itself (`??`, `has()`,
+  `getOr()`).
+- **A `group-by -expr` aggregation** (`ssql.ExprAggUnknownFields`) uses
+  ExprAgg's env (field arrays, `_records`, `_count`, the aggregate
+  functions) and its parse.
+- **A fold** (`ssql.FoldUnknownFields`): EVERY sees the state INIT makes
+  plus the fields; FINAL sees the state alone.
+
+None of them compiles. A compile needs the values' types (expr refuses `s
++ wage` with `wage` typed nil), and a header has names. The error is the
+field flags' wording, naming the flag and the expression: `update
+-set-expr diff 'top_earner_wage - avg_wage' references unknown field(s):
+top_earner_wage (available: avg_wage, dept, top_earner)`.
+
+**The gate.** `TestSchemaModeRejectsUnknownExprFields` pairs a bad and a
+good stage per expression flag, run by exec over rows and by schema mode
+over the header. It fails on any flag `-spec-json` marks `expression:
+true` that its table lacks. It was watched failing, all six in schema
+mode, with the check switched off.
+
+**An exec bug it found.** The first-record check counted a `let` binding's
+own name as a field: `update -set-expr d 'let x = wage; x * 2'` failed with
+"unknown field(s): x" in exec and in generated record code. The identifier
+walk now skips names a `let` declares. Equivalence case
+`update_expr_let_binding`: exec, record and typed agree with a Golden; SQL
+has no let translation and refuses it loudly.
+
+**Left open (TODO).** In exec, a CSV source with a header and no rows
+writes no `_schema` header, so stages after it have nothing to check.
+Schema mode, which the FAQ and `run -check` use, is not affected.

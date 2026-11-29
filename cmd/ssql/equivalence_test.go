@@ -2110,6 +2110,20 @@ var equivCases = []EquivCase{
 		},
 	},
 	{
+		// A let binding is not a field: exec's first-record check refused
+		// `let x = salary` as "unknown field(s): x" until 2026-11-29, so
+		// the expression never ran (found with the schema-mode expression
+		// check, DFC169 §12.23). The SQL translator has no let.
+		Name:     "update_expr_let_binding",
+		Pipeline: `{{.bin}} from csv {{.data}}/employees.csv | {{.bin}} update -set-expr monthly 'let m = salary / 12; m > 8000 ? "high" : "low"' | {{.bin}} include name monthly | {{.bin}} sort name`,
+		Ordered:  true,
+		Skip:     equivNoSQL("a let binding has no SQL translation (VariableDeclaratorNode); the translator refuses it loudly"),
+		Golden: []map[string]any{
+			{"name": "Alice", "monthly": "low"}, {"name": "Bob", "monthly": "low"}, {"name": "Carol", "monthly": "high"}, {"name": "David", "monthly": "low"},
+			{"name": "Eve", "monthly": "low"}, {"name": "Frank", "monthly": "low"}, {"name": "Grace", "monthly": "low"},
+		},
+	},
+	{
 		// Three clauses on an EXISTING column, first match wins: the SQL
 		// lane folded every clause into the first one's CASE until
 		// 2026-10-20 (it knew only "-" as the separator), so Y never

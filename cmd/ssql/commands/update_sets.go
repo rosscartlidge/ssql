@@ -141,6 +141,26 @@ func updateCreatedHereError(name string, available []string) error {
 	return fmt.Errorf("update references unknown field %q: this update creates it, and an update's assignments all see the row as it entered (ssql conventions -category evaluation) — pipe into a second update to read it, e.g. … | ssql update -set-expr %s … | ssql update -set-expr NEW '… %s …' (available: %s)", name, name, name, strings.Join(available, ", "))
 }
 
+// clauseExprChecks is one update clause's expressions, for the header
+// check (checkExprFields): its -if-expr conditions and its -set-expr
+// values, each with the clause's parameter names.
+func clauseExprChecks(exprConds []ExprCond, sets []clauseSet, params []ExprParam) []exprCheck {
+	var declared []string
+	for _, p := range params {
+		declared = append(declared, p.Name)
+	}
+	var checks []exprCheck
+	for _, ec := range exprConds {
+		checks = append(checks, rowExprCheck("-if-expr", ec.Expression, declared))
+	}
+	for _, st := range sets {
+		if st.kind == clauseSetExpr {
+			checks = append(checks, rowExprCheck("-set-expr "+st.field, st.expression, declared))
+		}
+	}
+	return checks
+}
+
 // clauseReads is every field one update clause reads: its -if
 // conditions, its expressions' identifiers (exprFieldRefs, exec's rule)
 // less the clause's parameter names, and the columns -set-field and

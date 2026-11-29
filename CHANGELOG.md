@@ -54,6 +54,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   \"dept_rank\" is left over". Every command gets it; the FAQ's model
   took two corrections without finding the fix from the old wording.
 
+### Fixed
+
+- **Schema mode accepted an unknown field inside an expression.** Every
+  expression flag (`update -set-expr`/`-if-expr`, `where -if-expr`,
+  `group-by -expr`/`-stream-expr`, `window -stream-expr`) checked its
+  field names only at the first row, so schema mode, Ctrl-O and `run
+  -check`, which have no rows, passed `update -set-expr diff
+  'top_earner_wage - avg_wage'` after a group-by that made no
+  `top_earner_wage`. Each now checks against the input header before any
+  row, in exec too, and says which flag and expression: `update -set-expr
+  diff 'top_earner_wage - avg_wage' references unknown field(s):
+  top_earner_wage (available: …)`. Found by Ross through the FAQ, which
+  had called the pipeline checked (DFC170 §7).
+- **A `let` binding failed as an unknown field.** `update -set-expr d
+  'let x = wage; x * 2'` stopped at the first row with "unknown field(s):
+  x", in exec and in generated record code. A name a `let` declares is not
+  a field. (`generate sql` has no `let` and refuses it, as before.)
+- **`group-by -help` says FIELDS may be left out**: with none, the whole
+  input is one group. The CLI codelab shows it with "who earns the most,
+  and how far above the average".
+
 ## [4.148.3] - 2026-11-23
 
 ### Fixed

@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -125,9 +126,7 @@ func compileExpr(expression string, params *paramBinding) (func(ssql.Record) (an
 	// ??, has() or getOr()), and the fields whose nested values are opened
 	// for the expression (DFC144 Level 1) — a JSONString the expression
 	// never names is left as it is.
-	handlesMissing := strings.Contains(expression, "??") ||
-		strings.Contains(expression, "has(") ||
-		strings.Contains(expression, "getOr(")
+	handlesMissing := handlesMissingFields(expression)
 	identifiers := extractIdentifiers(program.Node())
 	params.markClosed(identifiers)
 
@@ -172,17 +171,7 @@ func compileExpr(expression string, params *paramBinding) (func(ssql.Record) (an
 		// field is absent on this row.
 		if !validated && !handlesMissing {
 			validated = true
-			declared := map[string]bool{}
-			for _, n := range params.names() {
-				declared[n] = true
-			}
-			var missing []string
-			for _, id := range identifiers {
-				if _, ok := env[id]; !ok && !declared[id] {
-					missing = append(missing, id)
-				}
-			}
-			if len(missing) > 0 {
+			if missing := missingIdentifiers(identifiers, func(id string) bool { _, ok := env[id]; return ok }, params.names()); len(missing) > 0 {
 				return nil, fmt.Errorf("expression references unknown field(s): %s", strings.Join(missing, ", "))
 			}
 		}
@@ -197,14 +186,61 @@ func compileExpr(expression string, params *paramBinding) (func(ssql.Record) (an
 	}, nil
 }
 
+// handlesMissingFields reports whether an expression deals with an absent
+// field itself (??, has(), getOr()), so no field it names is required.
+func handlesMissingFields(expression string) bool {
+	return strings.Contains(expression, "??") ||
+		strings.Contains(expression, "has(") ||
+		strings.Contains(expression, "getOr(")
+}
+
+// missingIdentifiers is the first-record check's rule: the identifiers
+// present does not answer and no declared parameter names.
+func missingIdentifiers(identifiers []string, present func(string) bool, declared []string) []string {
+	var missing []string
+	for _, id := range identifiers {
+		if !present(id) && !slices.Contains(declared, id) {
+			missing = append(missing, id)
+		}
+	}
+	return missing
+}
+
+// UnknownExprFields is the first-record check made against a header (the
+// fields' names) instead of a record: the fields expression reads that
+// fields lacks, with the same identifiers, the same helpers and the same
+// exceptions (declared parameters; an expression that handles a missing
+// field itself). Schema mode, `run -check` and a header-only input have no
+// first record, so until 2026-11-29 an unknown field in an expression
+// passed them all (DFC170).
+func UnknownExprFields(expression string, fields []string, declared []string) ([]string, error) {
+	sampleEnv := make(map[string]interface{})
+	exprHelpers(sampleEnv, func(string) bool { return false }, func(string) (any, bool) { return nil, false })
+	program, err := expr.Compile(expression, append([]expr.Option{
+		expr.Env(sampleEnv),
+		expr.AllowUndefinedVariables(),
+	}, ssql.ExprStandardOptions()...)...)
+	if err != nil {
+		return nil, fmt.Errorf("compile expression: %w", err)
+	}
+	if handlesMissingFields(expression) {
+		return nil, nil
+	}
+	has := ssql.HeaderHas(fields)
+	return missingIdentifiers(extractIdentifiers(program.Node()), func(id string) bool {
+		_, helper := sampleEnv[id]
+		return helper || has(id)
+	}, declared), nil
+}
+
 // extractIdentifiers walks the AST and returns all identifier names.
 func extractIdentifiers(node ast.Node) []string {
 	var ids []string
-	v := &identifierVisitor{ids: &ids, seen: make(map[string]bool), uses: map[string]int{}, calls: map[string]int{}}
+	v := &identifierVisitor{ids: &ids, seen: make(map[string]bool), uses: map[string]int{}, calls: map[string]int{}, bound: map[string]bool{}}
 	ast.Walk(&node, v)
 	fields := ids[:0]
 	for _, name := range ids {
-		if v.uses[name] > v.calls[name] {
+		if v.uses[name] > v.calls[name] && !v.bound[name] {
 			fields = append(fields, name)
 		}
 	}
@@ -221,9 +257,15 @@ type identifierVisitor struct {
 	// `date(date)` references the field, `date(ts)` does not.
 	uses  map[string]int
 	calls map[string]int
+	// bound is the names a let declares: `let x = wage; x * 2` reads wage,
+	// not a field x (until 2026-11-29 exec refused it at the first record).
+	bound map[string]bool
 }
 
 func (v *identifierVisitor) Visit(node *ast.Node) {
+	if d, ok := (*node).(*ast.VariableDeclaratorNode); ok {
+		v.bound[d.Name] = true
+	}
 	// A bare identifier, or the $env["name"] form ExprFieldShadowing
 	// rewrites builtin-named fields (date, len, …) into — both are field
 	// references to validate against the first record.

@@ -53,6 +53,10 @@
 
   {"id": "signal-top-frequencies", "kind": "pipeline", "ordered": true, "question": "signal.csv is sampled at 100 Hz. What are its three strongest frequencies? Show the frequency and the magnitude, strongest first.",
    "golden": "ssql from signal.csv | ssql fft -field amplitude -rate 100 | ssql top 3 -field magnitude | ssql include frequency magnitude"},
+  {"id": "own-data-top-earner-vs-average", "kind": "pipeline", "question": "who earns the most and how much is their wage greater than the average",
+   "data": "name,dept,wage\nRoss,cs,100\njohn,cs,150\nluke,maths,200\ncanon,maths,300\n",
+   "golden": "ssql from data.csv | ssql group-by -arg-max name wage top_earner -max wage top_wage -avg wage avg_wage | ssql update -set-expr diff 'top_wage - avg_wage' | ssql include top_earner diff",
+   "note": "Ross, 2026-11-29, by curl with his own columns: the answer read -arg-max's name column as if it held the wage (top_earner_wage), schema mode passed it, and it came back checked against your columns. The question is about the whole table, not per dept: canon, 112.5 over the average."},
   {"id": "doc-install", "kind": "doc", "question": "How do I install ssql with Go?",
    "facts": ["go install github.com/rosscartlidge/ssql/v4/cmd/ssql"]},
   {"id": "doc-first-codelab", "kind": "doc", "question": "Whats the best codelab to do first",

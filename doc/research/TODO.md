@@ -2,7 +2,7 @@
 
 Reference: DFC068
 Created: 2026-03-21
-Last modified: 2026-11-27
+Last modified: 2026-11-29
 
 [Back to Index](./README.md)
 
@@ -27,6 +27,21 @@ TestSchemaOpsShadowSchemaMode) hold what is fixed.
   and typed. FIXED.
 - [x] `update -set-expr` results typed in schema mode by the transpiler
   (DFC170 §6). DONE.
+- [x] An unknown field inside an EXPRESSION passed schema mode (every
+  expression flag: update -set-expr/-if-expr, where -if-expr, group-by
+  -expr/-stream-expr, window -stream-expr); exec found it only at the first
+  row. FIXED 2026-11-29 (DFC170 §7): checked against the header;
+  TestSchemaModeRejectsUnknownExprFields covers every flag -spec-json marks
+  as an expression. Found by Ross through the FAQ (DFC169 §12.23).
+- [ ] The expr→Go transpiler has no `let` (VariableDeclaratorNode): a `let`
+  expression falls back to record codegen in typed mode, and schema mode
+  predicts its result "any" (the +1 on schemaAnyCeiling, 2026-11-29,
+  case update_expr_let_binding). The SQL translator refuses it too.
+- [ ] A CSV/TSV source with a header and no rows writes NOTHING in exec, not
+  even a `_schema` header, so every stage after it sees no header and
+  checks nothing (`from header-only.csv | update -set-expr d 'nope'` exits
+  0; `to csv` writes an empty file, not the header). Schema mode is fine.
+  Decide whether a zero-row source writes its header (found 2026-11-29).
 - [ ] `group-by -expr` and window `-stream-expr` results are still "any" in
   schema mode: the transpiler does not cover aggregate expressions over
   a group's values (typed codegen falls back to record for them too).

@@ -92,8 +92,11 @@ func TestSchemaModeMatchesExec(t *testing.T) {
 }
 
 // schemaAnyCeiling is the number of columns schema mode still predicts
-// "any" where exec knows the type (see the Cleanup above).
-const schemaAnyCeiling = 62
+// "any" where exec knows the type (see the Cleanup above). 63 since
+// 2026-11-29: not a lost type but a new case, update_expr_let_binding,
+// whose `let` exec could not run until then; the transpiler has no let, so
+// schema mode cannot type its result (TODO).
+const schemaAnyCeiling = 63
 
 // schemaKnown lists the cases whose schema-mode answer is known to differ
 // from exec, with the reason; each entry is in doc/research/TODO.md and

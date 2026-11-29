@@ -170,7 +170,14 @@ func main() {
 		if *goldens {
 			for _, c := range cases {
 				if c.Kind == "pipeline" {
-					r := box.run(dataFor(c.Golden))
+					cbox, v, err := caseBox(box, c)
+					if err != nil {
+						fail(err)
+					}
+					r := cbox.run(dataFor(c.Golden))
+					if v != nil {
+						os.RemoveAll(v.dir)
+					}
 					fmt.Printf("== %s (%d rows)\n%s", c.ID, len(canonRows(r.stdout, c.Ordered)), clip(r.stdout, 600))
 				}
 			}
@@ -218,8 +225,16 @@ func runEval(f *faq, llms []ollama, cases []evalCase, verbose bool) {
 		t := &tally{byKind: map[string][2]int{}}
 		results[llm.model] = t
 		for _, c := range cases {
-			a := f.ask(llm, c.Question, nil)
-			ok, rows, why := grade(f, c, a)
+			box, v, err := caseBox(f.box, c)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			a := f.ask(llm, c.Question, v)
+			ok, rows, why := grade(f, box, c, a)
+			if v != nil {
+				os.RemoveAll(v.dir)
+			}
 			if rows {
 				t.rows++
 			}

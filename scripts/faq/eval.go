@@ -40,6 +40,23 @@ type evalCase struct {
 	// of 2026-11-22), and the log's status is what review.sh shows.
 	Status string `json:"status,omitempty"`
 	Note   string `json:"note,omitempty"`
+	// Data is what a visitor pastes into the columns box (a header, and
+	// rows to run on): the case is asked with it, and its golden and the
+	// answer run over the visitor's files, as the page's answer does.
+	Data string `json:"data,omitempty"`
+}
+
+// caseBox is where a case's pipelines run: the sample data, or with Data,
+// the visitor's files beside it. The caller removes the visitor's dir.
+func caseBox(box sandbox, c evalCase) (sandbox, *visitor, error) {
+	if c.Data == "" {
+		return box, nil, nil
+	}
+	v, err := newVisitor(os.TempDir(), box.dataDir, c.Data)
+	if err != nil {
+		return box, nil, fmt.Errorf("case %s: data: %w", c.ID, err)
+	}
+	return box.withData(v.dir), v, nil
 }
 
 type evalResult struct {
@@ -79,7 +96,14 @@ func checkGoldens(box sandbox, cases []evalCase) error {
 		if _, err := validatePipeline(c.Golden); err != nil {
 			return fmt.Errorf("case %s: golden: %v", c.ID, err)
 		}
-		r := box.run(dataFor(c.Golden))
+		cbox, v, err := caseBox(box, c)
+		if err != nil {
+			return err
+		}
+		r := cbox.run(dataFor(c.Golden))
+		if v != nil {
+			os.RemoveAll(v.dir)
+		}
 		if r.err != nil {
 			return fmt.Errorf("case %s: golden fails: %v: %s", c.ID, r.err, r.stderr)
 		}
@@ -92,14 +116,14 @@ func checkGoldens(box sandbox, cases []evalCase) error {
 
 // grade is pass, rows right (pass, or a pipeline whose rows hold the
 // golden's values with extra columns), and why it failed.
-func grade(f *faq, c evalCase, a answer) (pass, rows bool, why string) {
-	pass, why = gradeAnswer(f, c, a)
+func grade(f *faq, box sandbox, c evalCase, a answer) (pass, rows bool, why string) {
+	pass, why = gradeAnswer(f, box, c, a)
 	if pass {
 		return true, true, ""
 	}
 	if c.Kind == "pipeline" && a.Ran && !a.Illustrative && !a.Unsupported {
-		got := f.box.run(dataFor(runnable(a.Pipeline)))
-		want := f.box.run(dataFor(c.Golden))
+		got := box.run(dataFor(runnable(a.Pipeline)))
+		want := box.run(dataFor(c.Golden))
 		if got.err == nil && want.err == nil && rowsHold(canonRows(got.stdout, c.Ordered), canonRows(want.stdout, c.Ordered), c.Ordered) {
 			return false, true, "rows right, shape missed: " + why
 		}
@@ -107,7 +131,7 @@ func grade(f *faq, c evalCase, a answer) (pass, rows bool, why string) {
 	return false, false, why
 }
 
-func gradeAnswer(f *faq, c evalCase, a answer) (bool, string) {
+func gradeAnswer(f *faq, box sandbox, c evalCase, a answer) (bool, string) {
 	reply := strings.ToLower(a.Reply)
 	switch c.Kind {
 	case "refuse":
@@ -153,8 +177,8 @@ func gradeAnswer(f *faq, c evalCase, a answer) (bool, string) {
 	if !a.Ran {
 		return false, "never ran: " + firstLine(a.Failure)
 	}
-	got := f.box.run(dataFor(runnable(a.Pipeline)))
-	want := f.box.run(dataFor(c.Golden))
+	got := box.run(dataFor(runnable(a.Pipeline)))
+	want := box.run(dataFor(c.Golden))
 	if got.err != nil {
 		return false, "its rows could not be read: " + firstLine(got.stderr)
 	}

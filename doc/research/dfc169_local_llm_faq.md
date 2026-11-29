@@ -1488,3 +1488,44 @@ scored the same. Switching means the model name in
 `ssql-faq-public.service`, in `ssql-faq-ollama-filter.service` and in
 the LAN unit, then a restage and install. Then `install-public.sh check`
 (§12.21) and the eval.
+
+### 12.23 A pipeline "checked against your columns" that failed (2026-11-29)
+
+Ross asked by curl, with his own columns (`name,dept,wage`): "who earns the
+most and how much is their wage greater than the average". The answer came
+back as a script "checked against your columns, not run", and failed when
+he ran it:
+
+```
+ssql from data.csv | ssql group-by dept -arg-max name wage top_earner -avg wage avg_wage | ssql update -set-expr diff 'top_earner_wage - avg_wage' | ssql to table
+Error: record 1: evaluating expression for field "diff": expression references unknown field(s): top_earner_wage
+```
+
+**Two faults:**
+
+- **The check.** Schema mode never checked the field names inside an
+  expression, only those in flags. That is fixed in ssql itself (DFC170
+  §7): every expression flag is now checked against the header, and
+  `TestSchemaModeRejectsUnknownExprFields` covers every flag `-spec-json`
+  marks as an expression. With the fix the pre-flight sends the model the
+  error, and the correction loop takes over. Asked with rows (which run,
+  so the same error is raised), one try ended unverified after two
+  corrections and another was right first time. Either way the FAQ no
+  longer calls a broken pipeline checked.
+- **The reading.** "Who earns the most" is about the whole table, but
+  every answer grouped by `dept`. The docs showed no whole-table
+  `group-by` apart from two decimal examples, and its `-help` did not say
+  FIELDS may be left out. Both now do: the help says "with none, the whole
+  input is one group", and the codelab has this question over
+  employees.csv.
+
+**The eval case.** `own-data-top-earner-vs-average` is Ross's question
+with his four rows. Eval cases can now carry `data`, a visitor's paste:
+the case is asked with it, and the golden and the answer run over the
+visitor's files (`caseBox`, `eval.go`). Before the docs change it failed
+three times out of three, grouping by dept. After it, it passed. The full
+eval, with the fixed ssql: **44/46**. The failures are
+`quickest-from-syd` and `doc-latest-changes`, both failing on HEAD.
+
+The public instance needs the new ssql to get the fix: its slim binary is
+built at `stage`.
