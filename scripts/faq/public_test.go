@@ -16,7 +16,7 @@ import (
 // The public instance answers loopback only (tailscaled's Funnel proxy and
 // this machine), and the LAN instance still refuses Funnel.
 func TestPublicOnly(t *testing.T) {
-	h := publicOnly(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
+	h := publicOnly(playground, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
 	for _, c := range []struct {
 		addr string
 		want int

@@ -572,6 +572,66 @@ async function run() {
         record("workspace-bad-name-refused", false, "bad workspace iframe never ready");
     }
 
+    // 15. Workspaces by message (DFC172): the FAQ frames the playground and
+    //    posts a visitor's file, too big for a #w= link. One sent before
+    //    the engine is ready waits for it; it is shown, not run; bad names
+    //    and oversized files are refused with a reply saying why.
+    {
+        const replies = [];
+        window.addEventListener('message', e => { if (e.data && e.data.ssql) replies.push({ from: e.source, d: e.data }); });
+        const f = document.createElement('iframe');
+        f.style.cssText = 'width:1200px;height:800px';
+        f.src = 'playground.html';
+        document.body.appendChild(f);
+        await new Promise(r => f.addEventListener('load', r, { once: true }));
+        const fw = f.contentWindow;
+        const csv = new TextEncoder().encode('region,amount\nnorth,5\nsouth,7\nnorth,1\n');
+        // Sent at load, before the wasm is ready.
+        fw.postMessage({ ssql: 'workspace', v: 1, p: 'ssql from big.csv\n| ssql group-by region -sum amount total\n| ssql to table',
+            files: { 'big.csv': csv.buffer } }, '*', [csv.buffer]);
+        const ready = await waitReady(fw);
+        const of = r => replies.filter(x => x.from === fw && x.d.ssql === r);
+        record("message-ready-posted", ready && of('ready').length === 1, "replies: " + JSON.stringify(replies.map(x => x.d)));
+        const loaded = of('loaded')[0];
+        record("message-before-ready-loaded",
+            !!loaded && loaded.d.files.join() === 'big.csv' && loaded.d.bytes === 38 &&
+            fw._fsReadFile('big.csv') === 'region,amount\nnorth,5\nsouth,7\nnorth,1\n',
+            "loaded: " + JSON.stringify(loaded && loaded.d));
+        const fd = fw.document;
+        record("message-shown-not-run",
+            fd.getElementById('pipeline').value.includes('group-by region') && !/north\s+6/.test(fd.getElementById('output').textContent) &&
+            fd.getElementById('wsNote').textContent.includes('Press Run') &&
+            fd.getElementById('yourDatasets').textContent.includes('big.csv (3 rows, from the page around this one)'),
+            "note: " + fd.getElementById('wsNote').textContent + " :: datasets: " + fd.getElementById('yourDatasets').textContent);
+        await fw.runPipeline();
+        record("message-runs-on-press", /north\s+6/.test(fd.getElementById('output').textContent) && /south\s+7/.test(fd.getElementById('output').textContent),
+            "output: " + fd.getElementById('output').textContent.slice(0, 160));
+
+        const wait = async n => {
+            for (let i = 0; i < 200 && replies.length < n; i++) {
+                try { await fetch('test-harness.html?mping=' + i, { cache: 'no-store' }); } catch (e) {}
+                await new Promise(r => setTimeout(r, 20));
+            }
+        };
+        let n = replies.length;
+        fw.postMessage({ ssql: 'workspace', v: 1, p: 'ssql from x.csv', files: { '../etc/passwd.csv': 'a\n1\n' } }, '*');
+        await wait(n + 1);
+        const bad = replies[n];
+        record("message-bad-name-refused",
+            !!bad && bad.d.ssql === 'refused' && bad.d.error.includes('../etc/passwd.csv') && fw._fsReadFile('../etc/passwd.csv') === null &&
+            fd.getElementById('wsNote').textContent.includes('nothing was loaded'),
+            "reply: " + JSON.stringify(bad && bad.d));
+        n = replies.length;
+        const huge = new ArrayBuffer((200 << 20) + 1);
+        fw.postMessage({ ssql: 'workspace', v: 1, p: 'ssql from huge.csv', files: { 'huge.csv': huge } }, '*', [huge]);
+        await wait(n + 1);
+        const big = replies[n];
+        record("message-oversize-refused",
+            !!big && big.d.ssql === 'refused' && big.d.error.includes('200 MB') && fw._fsReadFile('huge.csv') === null,
+            "reply: " + JSON.stringify(big && big.d));
+        f.remove();
+    }
+
     finish();
 }
 function finish() {

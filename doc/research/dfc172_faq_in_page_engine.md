@@ -2,7 +2,7 @@
 
 Reference: DFC172
 Created: 2026-11-26
-Last modified: 2026-11-26
+Last modified: 2026-11-30
 
 [Back to Index](./README.md)
 
@@ -209,6 +209,89 @@ user data, so the model still gets field errors from a trusted source.
    stops being trustworthy, or stops being available.
 3. **Don't do B** unless the inline playground turns out too heavy in an
    iframe, for example on phones. Try A first and look.
+
+## 8. Built: option A (2026-11-30)
+
+Ross: "lets look to implementing DC172". Option A, as §4 describes it.
+
+**The playground** (`cmd/ssql-playground/playground.html`):
+
+- When framed and ready, it posts `{ssql: "ready", v: 1}` to its parent.
+- It takes `{ssql: "workspace", v: 1, p, files: {name: ArrayBuffer | string}}`
+  only from the window that frames it. The checks are the `#w=` ones
+  (name pattern, no `..`, at most 8 files), plus a 200 MB cap on the total
+  and 64 KB on the pipeline.
+- The files go into the virtual FS as bytes, never as one big string.
+  The dataset list counts lines on the bytes; the viewer shows the first
+  64 KB.
+- The pipeline is shown, **not run**: the note ends "Press Run to run it".
+- A workspace that arrives before the engine is ready waits for it.
+- It replies to the sender only: `{ssql: "loaded", files, bytes}` or
+  `{ssql: "refused", error}`.
+
+**The FAQ page** (`scripts/faq/page.html`):
+
+- The columns box gains "use CSV files from your computer" and a drop zone.
+- The box then holds each file's header and first 20 rows, read from the
+  first 256 KB of the file only. Fewer rows are taken if the box would pass
+  19 KB. This is what is sent, and the visitor can edit it.
+- File names are made to fit the server's rule (`My Sales.csv` becomes
+  `My_Sales.csv`), so the model, the box and the playground agree.
+- A checked answer whose pipeline reads one of those files offers "Run on
+  your whole file here ↓". This frames the playground under the answer.
+  On its ready message (checked by origin and by window), the page posts
+  the pipeline from the answer's own playground link, the link's pasted
+  files, and the whole local files as transferred ArrayBuffers. The
+  playground's reply is shown above the frame.
+- The answer's link becomes "Open in the playground with the rows sent",
+  since a `#w=` link holds only those rows.
+- Each answer keeps its own File handles, so clearing the box later does
+  not break its button.
+
+**The server** (`scripts/faq/serve.go`):
+
+- The CSP gains `frame-src https://rosscartlidge.github.io`. Nothing else
+  changes: no `wasm-unsafe-eval`, because the engine runs in the
+  playground's origin.
+- `-playground URL` points the frame, and the CSP with it, at another
+  playground. That is a local build, for trying it before it is deployed,
+  or a test's.
+
+**Tests:**
+
+- `scripts/playground-test.sh` adds six `message-*` cases:
+  - ready is posted;
+  - a message sent before the engine is ready is loaded once it is;
+  - the pipeline is shown and not run;
+  - Run gives the right output;
+  - a bad name is refused;
+  - 200 MB + 1 is refused.
+- `TestPageFramesThePlayground` covers the CSP and `-playground`.
+- `TestPageRunsLocalFilesInThePlayground` drives the real page from a
+  same-origin harness, with a fake playground on another origin that
+  reports what it was sent. It checks:
+  - the box holds the header and 20 rows of a 300-row file;
+  - the answer ran on the rows;
+  - the button is offered;
+  - the fake got all 301 lines as bytes, with the pipeline;
+  - the page shows the reply.
+- Each new test was watched failing (old page; 21 rows; no post; no
+  frame-src).
+- A one-off run against the real local playground showed it loading the
+  file and saying "Press Run there".
+
+**The open questions, answered:**
+
+- **Picker or drop zone:** both, on the columns box.
+- **How many rows:** the header plus 20, editable.
+- **The size limit:** 200 MB, a guess. It has not been measured on a
+  phone (TODO).
+- **Who serves the engine:** still Pages. The FAQ serves nothing new.
+
+**Order of deployment.** The playground goes first: a push to main
+deploys it. Until then, "Run here" on the LAN or public FAQ would frame a
+playground that never says it is ready, and the note stays at "Loading the
+playground".
 
 ## Open questions
 

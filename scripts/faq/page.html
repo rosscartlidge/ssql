@@ -76,6 +76,12 @@ footer { color: var(--muted); font-size: 0.82rem; margin-top: 36px; }
 .vote:hover, .vote[aria-pressed="true"] { filter: none; opacity: 1; border-color: var(--accent); }
 .vote[aria-pressed="true"] { background: var(--code); }
 .voted { color: var(--muted); font-size: 0.82rem; }
+#hdr.drop { outline: 2px dashed var(--accent); outline-offset: 2px; }
+#localnote { font-size: 0.88rem; color: var(--muted); }
+.here { margin-top: 12px; }
+.here p { margin: 0 0 6px; font-size: 0.88rem; color: var(--muted); }
+.here p.bad { color: var(--bad); }
+.here iframe { width: 100%; height: 720px; border: 1px solid var(--line); border-radius: 8px; background: #1a1b26; }
 </style>
 </head>
 <body>
@@ -92,7 +98,9 @@ footer { color: var(--muted); font-size: 0.82rem; margin-top: 36px; }
       <summary>About your own data? Paste its columns <span id="inuse"></span></summary>
       <p>Only your data's <em>column names</em> go here: a CSV header line, or one name per line. Add a few rows to have the pipeline run on them too. It is called <code>data.csv</code>; for more than one file, start each with a line naming it, like <code>--- orders.csv</code>. An answer over your files links to the playground with them inside the link, so they run there too; nothing is uploaded. Questions, including follow-ups, go in the box above. What you paste is used for answers only and is not kept.</p>
       <textarea id="hdr" placeholder="order_id,customer,amount,placed_at&#10;&#10;or, for several files:&#10;--- orders.csv&#10;order_id,customer,amount&#10;--- customers.csv&#10;customer,region"></textarea>
-      <div class="row"><button type="button" class="link" id="clearhdr">Clear the columns</button></div>
+      <p>Or <button type="button" class="link" id="pick">use CSV files from your computer</button> (or drop them on the box). The box then holds each file's header and first 20 rows: that, and only that, is sent with your question, and you can edit it first. A checked answer can then run on the whole file, here in your browser, in the playground.</p>
+      <input type="file" id="files" accept=".csv" multiple hidden>
+      <div class="row"><button type="button" class="link" id="clearhdr">Clear the columns</button><span id="localnote"></span></div>
     </details>
     <div class="row">
       <button type="submit" id="go">Ask</button>
@@ -117,6 +125,7 @@ footer { color: var(--muted); font-size: 0.82rem; margin-top: 36px; }
     A model can still be wrong: a <em>verified</em> answer ran, but check that it answers what you asked.</footer>
 </main>
 <script>
+const playgroundURL = 'https://rosscartlidge.github.io/ssql/playground.html';
 const examples = [
   "How many employees are in each department?",
   "Which customers have never placed an order?",
@@ -249,7 +258,133 @@ function fitHdr() {
   if (hdr.scrollHeight > hdr.clientHeight) hdr.style.height = Math.min(hdr.scrollHeight + 4, 32 * 1.5 * 14) + 'px';
 }
 hdr.addEventListener('input', () => { updateInUse(); fitHdr(); });
-document.getElementById('clearhdr').onclick = () => { hdr.value = ''; updateInUse(); fitHdr(); };
+document.getElementById('clearhdr').onclick = () => { hdr.value = ''; setLocal(new Map()); updateInUse(); fitHdr(); };
+
+// Files from the visitor's computer (DFC172): the box gets each file's
+// header and first rows, which is what the server sees, and the whole
+// file stays in this page. A checked answer that reads one can then run
+// on all of it in the playground, framed below the answer: the file goes
+// to the playground's frame by postMessage, never to the server.
+const sampleRows = 20;
+const maxLocal = 8; // the server's and the playground's file count
+let localFiles = new Map(); // the name the box uses → the File
+function size(bytes) {
+  return bytes < 1e5 ? Math.max(1, Math.round(bytes / 1e3)) + ' KB' : (bytes / 1e6).toFixed(1) + ' MB';
+}
+function setLocal(m) {
+  localFiles = m;
+  document.getElementById('localnote').textContent = !m.size ? '' :
+    '· ' + [...m.keys()].join(', ') + ' (' + size([...m.values()].reduce((t, f) => t + f.size, 0)) + ') stay on your computer';
+}
+// The name a file goes by: the server's rule (letters, digits, _ - .,
+// ending .csv), so the model, the box and the playground agree on it.
+function localName(f) {
+  let n = f.name.replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9_.-]+/g, '_').replace(/\.{2,}/g, '.').replace(/^[^A-Za-z0-9_]+/, '').slice(0, 60);
+  return (n || 'data') + '.csv';
+}
+// headOf is a file's first line and sampleRows rows, read from its start
+// only, so a file of any size costs one small read.
+async function headOf(f) {
+  const text = await f.slice(0, 256 << 10).text();
+  let lines = text.replace(/\r\n/g, '\n').split('\n');
+  if (f.size > 256 << 10) lines.pop(); // a line cut by the read
+  return lines.filter((l, i) => i === 0 || l.trim()).slice(0, sampleRows + 1);
+}
+async function useLocalFiles(list) {
+  const files = [...list].filter(f => /\.csv$/i.test(f.name));
+  const status = document.getElementById('status');
+  if (!files.length) { status.textContent = 'Only .csv files can be used here.'; return; }
+  if (files.length > maxLocal) { status.textContent = 'At most ' + maxLocal + ' files.'; return; }
+  const m = new Map(), heads = [];
+  for (const f of files) {
+    let n = localName(f);
+    for (let i = 2; m.has(n); i++) n = n.replace(/(_\d+)?\.csv$/, '_' + i + '.csv');
+    m.set(n, f);
+    heads.push([n, await headOf(f)]);
+  }
+  // Fewer rows until the whole box fits the server's 20 KB.
+  const box = k => heads.map(([n, ls]) => '--- ' + n + '\n' + ls.slice(0, k + 1).join('\n')).join('\n');
+  let k = sampleRows;
+  while (k > 0 && new Blob([box(k)]).size > 19 << 10) k--;
+  if (new Blob([box(k)]).size > 19 << 10) { status.textContent = 'These files\' header lines alone are over 19 KB.'; return; }
+  hdr.value = box(k);
+  setLocal(m);
+  status.textContent = '';
+  document.getElementById('own').open = true;
+  updateInUse(); fitHdr();
+}
+document.getElementById('pick').onclick = () => document.getElementById('files').click();
+document.getElementById('files').onchange = e => { useLocalFiles(e.target.files); e.target.value = ''; };
+hdr.addEventListener('dragover', e => { e.preventDefault(); hdr.classList.add('drop'); });
+hdr.addEventListener('dragleave', () => hdr.classList.remove('drop'));
+hdr.addEventListener('drop', e => {
+  hdr.classList.remove('drop');
+  if (!e.dataTransfer.files.length) return; // dropped text goes in as text
+  e.preventDefault();
+  useLocalFiles(e.dataTransfer.files);
+});
+
+// The local files a pipeline reads, by the server's rule for pasted ones.
+function localRead(pipeline) {
+  return [...localFiles.keys()].filter(n =>
+    new RegExp('(^|[^A-Za-z0-9_.-])' + n.replace(/[.]/g, '\\.') + '($|[^A-Za-z0-9_.-])').test(pipeline));
+}
+
+// The pipeline (and pasted files) an answer's playground link carries.
+async function linkWorkspace(link) {
+  const rest = link.slice(playgroundURL.length);
+  if (rest.startsWith('#p=')) {
+    const bin = atob(rest.slice(3).replace(/-/g, '+').replace(/_/g, '/'));
+    return { p: new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))), f: {} };
+  }
+  const ws = await unpack(rest.slice(3));
+  return { p: ws.p, f: ws.f || {} };
+}
+
+// runHere frames the playground under an answer and, once it says it is
+// ready, sends it the pipeline and the whole files. Only that frame's
+// window, from the playground's origin, is answered.
+const embedURL = playgroundURL;
+const embedOrigin = new URL(embedURL).origin;
+const frames = new Map(); // a frame's window → what to send it and where to say so
+window.addEventListener('message', async e => {
+  const f = frames.get(e.source);
+  if (!f || e.origin !== embedOrigin || !e.data || typeof e.data.ssql !== 'string') return;
+  const d = e.data;
+  if (d.ssql === 'ready' && !f.sent) {
+    f.sent = true;
+    f.note.textContent = 'Sending ' + [...f.local.keys()].join(', ') + ' to the playground below…';
+    const files = { ...f.pasted };
+    const buffers = [];
+    for (const [n, file] of f.local) {
+      const b = await file.arrayBuffer();
+      files[n] = b;
+      buffers.push(b);
+    }
+    e.source.postMessage({ ssql: 'workspace', v: 1, p: f.pipeline, files }, embedOrigin, buffers);
+  } else if (d.ssql === 'loaded' && Array.isArray(d.files)) {
+    const mb = typeof d.bytes === 'number' && isFinite(d.bytes) ? ' (' + size(d.bytes) + ')' : '';
+    f.note.textContent = 'The playground below has ' + d.files.join(', ') + mb + ', in this browser only. Press Run there.';
+  } else if (d.ssql === 'refused') {
+    f.note.className = 'bad';
+    f.note.textContent = 'The playground did not take the files: ' + String(d.error || 'no reason given');
+  }
+});
+async function runHere(div, link, local) {
+  const ws = await linkWorkspace(link);
+  const here = document.createElement('div');
+  here.className = 'here';
+  const note = document.createElement('p');
+  note.textContent = 'Loading the playground (about 6 MB, once)…';
+  const frame = document.createElement('iframe');
+  frame.title = 'The ssql playground, with your files';
+  here.append(note, frame);
+  div.append(here);
+  // The link's pasted files go too, except those a whole local file replaces.
+  const pasted = Object.fromEntries(Object.entries(ws.f).filter(([n, c]) => !local.has(n) && typeof c === 'string'));
+  frames.set(frame.contentWindow, { pipeline: ws.p, local, pasted, note, sent: false });
+  frame.src = embedURL;
+}
 
 // Sharing (Ross, 2026-11-24): the session travels in the link itself,
 // compressed after #s=, so nothing is stored anywhere. A shared link is
@@ -258,7 +393,6 @@ document.getElementById('clearhdr').onclick = () => { hdr.value = ''; updateInUs
 // survive, so a crafted link cannot put markup or a javascript: URL on
 // the page. Votes stay with the asker: shared answers carry no id.
 let session = []; // [{q, r}], oldest first: what Share sends
-const playgroundURL = 'https://rosscartlidge.github.io/ssql/playground.html';
 const shareFields = ['status', 'ran_on', 'program', 'reply', 'pipeline', 'failure', 'output', 'playground', 'docs', 'seconds'];
 
 function clean(r) {
@@ -354,10 +488,15 @@ function show(question, r) {
   if (r.output && r.ran_on === 'generated') html += '<details open><summary>The ' + esc(lang === 'SQL' ? 'SQL' : lang + ' program') + '</summary><pre>' + esc(r.output) + '</pre></details>';
   else if (r.output) html += '<details><summary>Its output</summary><pre>' + esc(r.output) + '</pre></details>';
   const links = [];
-  // A #w= link carries the visitor's files: say so, since the link is their data.
+  // A checked answer over files from this computer can run on all of them here.
+  const local = r.playground ? localRead(r.pipeline || '').map(n => [n, localFiles.get(n)]) : [];
+  // A #w= link carries the visitor's files: say so, since the link is their data
+  // (for a file from this computer, only the rows that were sent).
   if (r.playground) links.push('<a href="' + esc(r.playground) + '" target="_blank" rel="noopener">' +
-    (r.playground.startsWith(playgroundURL + '#w=') ? 'Open in the playground with your files ↗' : 'Open in the playground ↗') + '</a>');
+    (!r.playground.startsWith(playgroundURL + '#w=') ? 'Open in the playground ↗' :
+      local.length ? 'Open in the playground with the rows sent ↗' : 'Open in the playground with your files ↗') + '</a>');
   if (r.docs && r.docs.length) links.push('Docs: ' + r.docs.map(docLink).join(', '));
+  if (local.length) links.push('<button type="button" class="link runhere">Run on your whole ' + (local.length === 1 ? 'file' : 'files') + ' here ↓</button>');
   if (links.length) html += '<div class="links">' + links.join('') + '</div>';
   html += '<div class="meta">' + r.seconds.toFixed(1) + ' s</div>';
   html += '<div class="actions"><button type="button" class="link follow">Follow up on this answer</button>';
@@ -368,6 +507,8 @@ function show(question, r) {
   const ex = { question, reply: r.reply || '' };
   div.querySelector('.actions .follow').onclick = () => { setFollow(ex); document.getElementById('q').focus(); };
   div.querySelectorAll('.vote').forEach(b => { b.onclick = () => vote(div, r.id, b.dataset.vote); });
+  const rh = div.querySelector('.runhere');
+  if (rh) rh.onclick = () => { rh.disabled = true; runHere(div, r.playground, new Map(local)); };
   document.getElementById('answers').prepend(div);
   updateSession();
 }

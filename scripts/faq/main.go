@@ -49,6 +49,7 @@ func main() {
 	repoFlag := flag.String("repo", "", "the ssql docs tree (default: the git checkout this runs in)")
 	search := flag.String("docsearch", "", "the docsearch command (default: REPO/scripts/docsearch.sh)")
 	filterAddr := flag.String("ollama-filter", "", "serve only the Ollama calls the FAQ makes, for -models and -embed-model, on this loopback address, forwarding to -host (the public instance's way to Ollama, DFC171 §5)")
+	playgroundFlag := flag.String("playground", playground, "with -serve: the playground the page frames to run a visitor's own files on the whole file (a local build to try it before it is deployed)")
 	embedModel := flag.String("embed-model", "nomic-embed-text", "with -ollama-filter: the embedding model docsearch uses")
 	flag.Parse()
 
@@ -148,6 +149,11 @@ func main() {
 				fail(err)
 			}
 			reach = fmt.Sprintf("PUBLIC via Funnel; %d questions per visitor an hour, %d a day", *perHour, *perDay)
+		}
+		if *playgroundFlag != playground {
+			if err := s.setPlayground(*playgroundFlag); err != nil {
+				fail(err)
+			}
 		}
 		fmt.Fprintf(os.Stderr, "faq: %s on http://%s (%s; jail on, ssql %s; log %s)\n", llms[0].model, addr, reach, bin, orNone(*logFile))
 		srv := &http.Server{Addr: addr, Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second,

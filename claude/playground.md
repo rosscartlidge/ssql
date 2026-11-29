@@ -95,6 +95,24 @@ file (#pipeline/#completions/#status elements, global ssqlExec +
 showOutput, window.ssqlUIReady). Edit it once; run BOTH harnesses
 (`scripts/playground-test.sh`, `scripts/explore-test.sh`).
 
+## Links and Messages That Bring Files
+
+- **`#p=`** carries a pipeline and runs it.
+- **`#w=`** carries a pipeline plus files (raw deflate of `{v:1, p, f}`,
+  capped at 256 KB inflated) and runs it. The FAQ makes these.
+- **`postMessage` (DFC172 §8).** A page that frames the playground waits
+  for `{ssql:"ready"}`, then sends
+  `{ssql:"workspace", v:1, p, files:{name: ArrayBuffer}}`.
+  - Accepted only from the framing window, with the same name checks as
+    `#w=`, at most 200 MB.
+  - The files are written as bytes.
+  - The pipeline is shown, **never run**: the visitor presses Run.
+  - The reply, `loaded` or `refused`, goes to the sender only.
+  - The FAQ's "Run on your whole file here" is the client of this. Keep
+    the protocol stable: the FAQ page on the laptop may be older or newer
+    than the deployed playground.
+  - The harness's `message-*` cases are its tests.
+
 ## End-to-End Testing (headless Chrome)
 
 ```bash

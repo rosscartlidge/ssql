@@ -23,7 +23,7 @@ import (
 
 // publicOnly answers loopback connections only: tailscaled's proxy and
 // this machine.
-func publicOnly(next http.Handler) http.Handler {
+func publicOnly(embed string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
 		ip := net.ParseIP(host)
@@ -31,7 +31,7 @@ func publicOnly(next http.Handler) http.Handler {
 			http.Error(w, "the public FAQ is reached through Tailscale Funnel only", http.StatusForbidden)
 			return
 		}
-		securityHeaders(w)
+		securityHeaders(w, embed)
 		next.ServeHTTP(w, r)
 	})
 }

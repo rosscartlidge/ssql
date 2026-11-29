@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,6 +49,7 @@ type server struct {
 	logMu   sync.Mutex
 	tmp     string       // where visitors' data.csv directories go
 	page    []byte       // the page as this mode says it
+	embed   string       // the playground the page frames to run a visitor's own files (DFC172)
 	public  bool         // -public: Funnel's instance (public.go)
 	limit   *limiter     // -public: questions per client and per day
 	votes   ballots      // the answers that can be voted on
@@ -107,7 +109,7 @@ type logLine struct {
 }
 
 func newServer(f *faq, llm ollama, logPath string) *server {
-	return &server{f: f, llm: llm, run: make(chan struct{}, 1), logPath: logPath, logMax: 64 << 20, logPerm: 0o600, tmp: os.TempDir(), page: pageHTML}
+	return &server{f: f, llm: llm, run: make(chan struct{}, 1), logPath: logPath, logMax: 64 << 20, logPerm: 0o600, tmp: os.TempDir(), page: pageHTML, embed: playground}
 }
 
 // makePublic turns s into the public instance: the public footer and the
@@ -119,6 +121,36 @@ func (s *server) makePublic(perHour, perDay int) error {
 	}
 	s.page, s.public, s.limit = page, true, newLimiter(perHour, perDay)
 	return nil
+}
+
+// embedLine is the page's line naming the playground it frames.
+var embedLine = []byte("const embedURL = playgroundURL;")
+
+// setPlayground makes the page frame another playground than the public
+// one, to run a visitor's own files: a local build, to try the playground
+// before it is deployed, or a test's. The CSP's frame-src follows it.
+// Call it after makePublic, which starts from the embedded page again.
+func (s *server) setPlayground(u string) error {
+	p, err := url.Parse(u)
+	if err != nil || (p.Scheme != "https" && p.Scheme != "http") || p.Host == "" || p.User != nil {
+		return fmt.Errorf("-playground %q: want an http(s) URL of playground.html", u)
+	}
+	if !bytes.Contains(s.page, embedLine) {
+		return fmt.Errorf("page.html no longer says %q; update setPlayground", embedLine)
+	}
+	q, _ := json.Marshal(p.String()) // json escapes < > &, so it cannot end the script
+	s.page = bytes.Replace(s.page, embedLine, []byte("const embedURL = "+string(q)+";"), 1)
+	s.embed = p.String()
+	return nil
+}
+
+// origin is a URL's scheme and host, as a CSP source.
+func origin(u string) string {
+	p, err := url.Parse(u)
+	if err != nil {
+		return "'none'"
+	}
+	return p.Scheme + "://" + p.Host
 }
 
 func (s *server) handler() http.Handler {
@@ -137,14 +169,17 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /api/ask", s.ask)
 	mux.HandleFunc("POST /api/vote", s.vote)
 	if s.public {
-		return publicOnly(sameSite(mux))
+		return publicOnly(s.embed, sameSite(mux))
 	}
 	return s.privateOnly(sameSite(mux))
 }
 
-func securityHeaders(w http.ResponseWriter) {
+// securityHeaders: the page's own script and style, and one frame, the
+// playground that runs a visitor's own files (DFC172). The engine runs in
+// the playground's origin, never this one, so no wasm-unsafe-eval here.
+func securityHeaders(w http.ResponseWriter, embed string) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src "+origin(embed)+"; frame-ancestors 'none'")
 }
 
 // privateOnly answers loopback, the tailnet and the -lan networks, and
@@ -163,7 +198,7 @@ func (s *server) privateOnly(next http.Handler) http.Handler {
 			http.Error(w, "this FAQ answers its own network and the tailnet only", http.StatusForbidden)
 			return
 		}
-		securityHeaders(w)
+		securityHeaders(w, s.embed)
 		next.ServeHTTP(w, r)
 	})
 }
