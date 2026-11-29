@@ -2,7 +2,7 @@
 
 Reference: DFC169
 Created: 2026-11-15
-Last modified: 2026-11-29
+Last modified: 2026-11-30
 
 [Back to Index](./README.md)
 
@@ -1564,3 +1564,40 @@ Uncached, that is about 43 such questions per million tokens. Each
 correction adds another full prompt. `TestLogCountsTokens` covers a
 correction and a review (three calls) against the fake model, which now
 reports `prompt_eval_count`.
+
+### 12.25 A Bacon number measured from the person asked about (2026-11-30)
+
+Ross asked the public FAQ for Mel Gibson's Bacon number, and got 0,
+marked verified. The model had written:
+
+```
+traverse -both -start "Mel Gibson" -depth hops | where -if movie eq "Mel Gibson"
+```
+
+That pipeline finds the start itself, 0 hops away. It ran, so it counted
+as verified, and the review step was happy with a one-row answer. In
+`cast.csv` the true answer is 3: through A Few Good Men, Jack Nicholson,
+The Departed, David O'Hara and Braveheart.
+
+**Two fixes:**
+
+- **A check (`startIsTarget`, `answer.go`).** If a `traverse -start X` is
+  followed by a `where … eq X`, the answer goes back to the model with the
+  reason, before anything runs. A `where` before the traverse filters
+  edges, so it does not count. `TestStartIsTargetIsCorrected` shows the
+  correction loop recover. Without the check, it was watched failing as
+  Ross saw it.
+- **The codelab.** The Bacon section did not say that the traverse always
+  starts from Kevin Bacon, with the person asked about in the `where`. Nor
+  did it say that `hops` exists only because `-depth hops` names it. With
+  the check but not this change, the first retry dropped `-depth`. The
+  answer then came back unverified, out of corrections. The section now
+  says both, with Mel Gibson as the example. The codelab slice gains his
+  four route rows (35 rows); `TestCodelabCastIsASlice` still holds.
+
+**Afterwards:**
+
+- Mel Gibson came back as 3, three times out of three.
+- Tom Cruise (1) and Audrey Hepburn (2), who are named nowhere in the docs,
+  came back right.
+- The eval gains `bacon-number-gibson`; the Bacon cases pass 3/3.

@@ -693,7 +693,7 @@ which have no way to visit each node only once.
 ### Six degrees of Kevin Bacon: an undirected graph
 
 Some graphs have no direction. `cast.csv` says which actor was in which
-film: real casts from Wikidata, a 31-row slice of the 12,090 the
+film: real casts from Wikidata, a 35-row slice of the 12,090 the
 playground has. An actor links to each of their films, and a film to
 each of its actors, so the edges go both ways: `-both`. Six degrees of
 Kevin Bacon is a traverse from him:
@@ -708,6 +708,17 @@ node reached, which is a film or a person, so a person is found with
 `where -if movie eq NAME`. The route alternates actor and film, so the
 Bacon number is half the hops: Marilyn Monroe is 4 hops away, a Bacon
 number of 2, through JFK, Jack Lemmon and Some Like It Hot.
+
+Anyone's Bacon number is this same pipeline with their name in the
+`where`: the traverse always starts from Kevin Bacon. Starting from the
+person instead and keeping their own name finds them where they start,
+0 hops away, which is no answer. The `hops` column exists only because
+`-depth hops` names it, so keep `-depth` whenever the hops are used.
+Mel Gibson is 3:
+
+```bash
+ssql from cast.csv | ssql traverse -from actor -to movie -both -start "Kevin Bacon" -depth hops | ssql where -if movie eq "Mel Gibson" | ssql update -set-expr bacon_number 'hops / 2' | ssql include bacon_number | ssql to table
+```
 
 For everyone at once, keep the even hops (the people) instead of one
 name:

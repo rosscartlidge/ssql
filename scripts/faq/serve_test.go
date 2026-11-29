@@ -692,7 +692,7 @@ func TestSamplesAreThePlaygrounds(t *testing.T) {
 	}
 }
 
-// TestCodelabCastIsASlice: the codelab's cast.csv (31 rows, embedded in
+// TestCodelabCastIsASlice: the codelab's cast.csv (35 rows, embedded in
 // the binary) is a slice of the playground's (12,090 rows): every row of
 // it is in the full file, and every person it reaches has the same route
 // from Kevin Bacon in both. So a pipeline learnt from the codelab, by a
@@ -1032,5 +1032,25 @@ func TestAskScriptRefuses(t *testing.T) {
 	w = postScript(t, s.handler(), "html", askRequest{Question: "how many rows?"})
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "format: sh") {
 		t.Errorf("an unknown format: %d %q", w.Code, w.Body)
+	}
+}
+
+// TestStartIsTargetIsCorrected: the model's first answer traverses from
+// Mel Gibson to Mel Gibson (0 hops, and it ran, so it was "verified" on
+// 2026-11-30); the check sends it back, and the correction from Kevin
+// Bacon is the answer: 3.
+func TestStartIsTargetIsCorrected(t *testing.T) {
+	bad := "```bash\nssql from cast.csv | ssql traverse -from actor -to movie -both -start \"Mel Gibson\" -depth hops | ssql where -if movie eq \"Mel Gibson\" | ssql update -set-expr bacon_number 'hops / 2' | ssql include bacon_number | ssql to table\n```\n"
+	good := "```bash\nssql from cast.csv | ssql traverse -from actor -to movie -both -start \"Kevin Bacon\" -depth hops | ssql where -if movie eq \"Mel Gibson\" | ssql update -set-expr bacon_number 'hops / 2' | ssql include bacon_number | ssql to table\n```\n"
+	s, _ := testServer(t, bad, good, "OK")
+	w, resp := post(t, s.handler(), askRequest{Question: "What is Mel Gibson's Bacon number?"})
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body.String())
+	}
+	if resp.Status != "verified" || !strings.Contains(resp.Pipeline, `-start "Kevin Bacon"`) || !regexp.MustCompile(`(?m)^\s*3\s*$`).MatchString(resp.Output) {
+		t.Errorf("status %s, pipeline %s, output %q", resp.Status, resp.Pipeline, resp.Output)
+	}
+	if !strings.Contains(fmt.Sprint(lastCall), "that is the start itself") {
+		t.Errorf("the correction did not say why")
 	}
 }

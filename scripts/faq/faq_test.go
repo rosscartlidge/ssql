@@ -262,3 +262,21 @@ func TestNoRows(t *testing.T) {
 		}
 	}
 }
+
+// TestStartIsTarget: a traverse from X filtered to the rows that reached X
+// is the start itself (Mel Gibson's Bacon number, 0, 2026-11-30).
+func TestStartIsTarget(t *testing.T) {
+	for _, c := range []struct{ p, want string }{
+		{`ssql from cast.csv | ssql traverse -from actor -to movie -both -start "Mel Gibson" -depth hops | ssql where -if movie eq "Mel Gibson" | ssql to table`, "Mel Gibson"},
+		{`ssql from cast.csv | ssql traverse -from actor -to movie -both -start 'Mel Gibson' | ssql where -if movie eq 'Mel Gibson'`, "Mel Gibson"},
+		{`ssql from flights.csv | ssql traverse -from src -to dst -start SYD | ssql where -if dst eq SYD`, "SYD"},
+		{`ssql from cast.csv | ssql traverse -from actor -to movie -both -start "Kevin Bacon" -depth hops | ssql where -if movie eq "Mel Gibson" | ssql to table`, ""},
+		{`ssql from employees.csv | ssql where -if name eq "Mel Gibson"`, ""},
+		// The where before the traverse filters edges, not what was reached.
+		{`ssql from flights.csv | ssql where -if src eq SYD | ssql traverse -from src -to dst -start SYD`, ""},
+	} {
+		if got := startIsTarget(c.p); got != c.want {
+			t.Errorf("startIsTarget(%s) = %q, want %q", c.p, got, c.want)
+		}
+	}
+}

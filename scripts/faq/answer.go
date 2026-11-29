@@ -366,6 +366,11 @@ func (f *faq) check(a *answer, box sandbox, v *visitor) string {
 	if _, err := validatePipeline(run); err != nil {
 		return "the pipeline cannot be run: " + err.Error()
 	}
+	if name := startIsTarget(run); name != "" {
+		return fmt.Sprintf("traverse starts at %q, and a later where keeps the rows that reached %q: that is the start itself, 0 hops away, so the answer measures nothing. "+
+			"The distance between two nodes is a traverse from one of them, keeping the rows that reached the other: "+
+			"for a Bacon number, -start \"Kevin Bacon\" and where -if movie eq %q", name, name, name)
+	}
 	// Schema mode answers from the headers in milliseconds, and refuses an
 	// unknown column with the list of real ones (DFC170). A program is not
 	// rows: generate go checks the pipeline it is given itself.
@@ -506,6 +511,40 @@ func readmeSection(path, heading string) (string, error) {
 		rest = rest[:i]
 	}
 	return strings.TrimSpace(rest), nil
+}
+
+// startIsTarget is the name a pipeline's traverse starts from when a
+// later where keeps the rows equal to that same name: the start itself,
+// at 0 hops, whatever the graph. It ran, and the review kept it, so it was
+// "verified": Mel Gibson's Bacon number came back 0 from -start "Mel
+// Gibson" | where -if movie eq "Mel Gibson" (Ross, 2026-11-30; it is 3).
+func startIsTarget(p string) string {
+	stages, err := splitTop(p)
+	if err != nil {
+		return ""
+	}
+	starts := map[string]bool{}
+	for _, st := range stages {
+		w, _, err := words(st)
+		if err != nil || len(w) < 2 || w[0] != "ssql" {
+			continue
+		}
+		switch w[1] {
+		case "traverse":
+			for i := 2; i+1 < len(w); i++ {
+				if w[i] == "-start" {
+					starts[w[i+1]] = true
+				}
+			}
+		case "where":
+			for i := 2; i+1 < len(w); i++ {
+				if w[i] == "eq" && starts[w[i+1]] {
+					return w[i+1]
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // noRows reports output with no data rows: nothing, a table's header and
