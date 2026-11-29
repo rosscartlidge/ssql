@@ -2,9 +2,11 @@
 
 Reference: DFC173
 Created: 2026-11-29
-Last modified: 2026-11-29
+Last modified: 2026-11-30
 
 [Back to Index](./README.md)
+
+**Status: PARKED 2026-11-30** (Ross: "lets park the idea for the short term - but great options for the future"). Nothing built; the FAQ stays on the laptop's Ollama (gemma4:26b). Pick up from §4 and §7 (Gemini upstream in the filter) or §9 (the WASI slim ssql as the jail).
 
 Ross asked (2026-11-29): the Gemini API serves `gemma-4-26b-a4b-it`, the
 model the FAQ runs locally, free within a quota. How could the FAQ use it,
