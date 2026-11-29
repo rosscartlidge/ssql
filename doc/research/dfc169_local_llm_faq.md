@@ -1529,3 +1529,38 @@ eval, with the fixed ssql: **44/46**. The failures are
 
 The public instance needs the new ssql to get the fix: its slim binary is
 built at `stage`.
+
+### 12.24 Tokens in the log (2026-11-29)
+
+Ross asked what a question would cost on a hosted model. Each log line now
+carries the counts over every model call the question took (`answer.count`,
+`answer.go`):
+
+- `model_calls`: the first call, each correction, and the review;
+- `tokens_in`: each call's whole prompt;
+- `tokens_out`: what the model wrote.
+
+`review.sh` shows them on each question's line, and in its summary the
+totals and the mean per question. Lines from before this have no counts
+and are left out of the totals. `-ask` prints them too.
+
+`tokens_in` is what a hosted model bills before caching. Ollama's
+`prompt_eval_count` counts the whole prompt even when it comes from cache:
+the same 3,617-token prompt sent twice reported 3,617 both times, and its
+prompt time fell from 783 ms to 78 ms. So the log cannot say how much was
+cached.
+
+Measured on the LAN instance:
+
+| Question | Calls | In | Out |
+|---|---|---|---|
+| Your columns only, verified (§12.23) | 1 | 10,963 | 94 |
+| "summary of the problems ssql solves" (prose) | 1 | 11,593 | 286 |
+| "highest average salary", ran on the sample | 2 | 23,196 | 71 |
+
+A pipeline that runs on the sample gets the review call, a second full
+prompt, so it costs about twice what a prose or columns-only answer does.
+Uncached, that is about 43 such questions per million tokens. Each
+correction adds another full prompt. `TestLogCountsTokens` covers a
+correction and a review (three calls) against the fake model, which now
+reports `prompt_eval_count`.

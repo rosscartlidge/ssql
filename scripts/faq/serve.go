@@ -97,6 +97,13 @@ type logLine struct {
 	Public      bool    `json:"public,omitempty"`  // asked of the public instance
 	Corrections int     `json:"corrections"`
 	Seconds     float64 `json:"seconds"`
+	// What the question cost the model, over every call it took: the
+	// first, each correction, the review (DFC169 §12.24). TokensIn counts
+	// each call's whole prompt, as a hosted model bills it; Ollama reports
+	// the cached part in it too.
+	ModelCalls int `json:"model_calls,omitempty"`
+	TokensIn   int `json:"tokens_in,omitempty"`
+	TokensOut  int `json:"tokens_out,omitempty"`
 }
 
 func newServer(f *faq, llm ollama, logPath string) *server {
@@ -461,7 +468,8 @@ func (s *server) record(req askRequest, v *visitor, a answer, resp askResponse) 
 		return
 	}
 	l := logLine{Time: time.Now().UTC().Format(time.RFC3339), ID: resp.ID, Question: req.Question, Model: s.llm.model,
-		Pipeline: a.Pipeline, Status: resp.Status, Failure: firstLine(resp.Failure), Reply: clip(a.Reply, 8<<10), Revised: a.Revised, Corrections: a.Retries, Seconds: resp.Seconds}
+		Pipeline: a.Pipeline, Status: resp.Status, Failure: firstLine(resp.Failure), Reply: clip(a.Reply, 8<<10), Revised: a.Revised, Corrections: a.Retries, Seconds: resp.Seconds,
+		ModelCalls: a.Calls, TokensIn: a.PromptTokens, TokensOut: a.GenTokens}
 	if v != nil {
 		l.PastedFiles, l.PastedCols, l.PastedRows = v.counts()
 	}

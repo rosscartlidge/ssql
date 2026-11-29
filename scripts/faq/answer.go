@@ -52,7 +52,17 @@ type answer struct {
 	Retries      int           // corrections used
 	Docs         []string      // file:line of the sections given to the model
 	Wall         time.Duration // model time across the turns
-	GenTokens    int
+	GenTokens    int           // tokens the model wrote, across the turns
+	PromptTokens int           // tokens the model read, across the turns (each call's whole prompt, cached or not)
+	Calls        int           // model calls: the first, each correction, the review
+}
+
+// count adds one model call's time and tokens to the answer's.
+func (a *answer) count(st chatStats) {
+	a.Calls++
+	a.Wall += st.Wall
+	a.PromptTokens += st.PromptTokens
+	a.GenTokens += st.GenTokens
 }
 
 const answerFormat = `
@@ -278,8 +288,7 @@ func (f *faq) askAfter(llm ollama, question string, v *visitor, prev *exchange) 
 	msgs = append(msgs, message{Role: "user", Content: user})
 	for turn := 0; ; turn++ {
 		reply, st, err := llm.chat(msgs)
-		a.Wall += st.Wall
-		a.GenTokens += st.GenTokens
+		a.count(st)
 		if err != nil {
 			a.Failure = err.Error()
 			return a
@@ -545,8 +554,7 @@ func (f *faq) reviewed(llm ollama, msgs []message, question string, a answer, bo
 		"If not, give your whole answer again, corrected, in the same format. "+
 		"The visitor never saw this message: do not mention it.", strings.Join(out, "\n"), empty, question)})
 	reply, st, err := llm.chat(msgs)
-	a.Wall += st.Wall
-	a.GenTokens += st.GenTokens
+	a.count(st)
 	p := extractPipeline(reply)
 	if err != nil || reviewOK.MatchString(reply) || p == "" || runnable(p) == runnable(a.Pipeline) ||
 		unsupported.MatchString(reply) || setupLines(reply, f.install) != nil || f.checkKeys(reply) != "" {

@@ -179,7 +179,7 @@ func fakeOllama(t *testing.T, replies ...string) (ollama, *int) {
 		reply := replies[min(n, len(replies)-1)]
 		n++
 		mu.Unlock()
-		json.NewEncoder(w).Encode(map[string]any{"message": message{Role: "assistant", Content: reply}, "eval_count": 5})
+		json.NewEncoder(w).Encode(map[string]any{"message": message{Role: "assistant", Content: reply}, "prompt_eval_count": 100, "eval_count": 5})
 	}))
 	t.Cleanup(srv.Close)
 	return ollama{host: srv.URL, model: "fake"}, &n
@@ -232,6 +232,30 @@ func post(t *testing.T, h http.Handler, body any) (*httptest.ResponseRecorder, a
 	var resp askResponse
 	json.Unmarshal(w.Body.Bytes(), &resp)
 	return w, resp
+}
+
+// TestLogCountsTokens: the log keeps the tokens in and out over every model
+// call a question took (here a correction and a review: three calls), so
+// the log says what a question would cost on a hosted model (DFC169 §12.24).
+func TestLogCountsTokens(t *testing.T) {
+	const pipeline = "ssql from employees.csv | ssql where -if dept eq Engineering | ssql count"
+	s, logPath := testServer(t, "Try:\n```bash\nssql from employees.csv | ssql where -if department eq Engineering | ssql count\n```\n",
+		"Fixed:\n```bash\n"+pipeline+"\n```\n", "OK")
+	s.f.review = true
+	if w, resp := post(t, s.handler(), askRequest{Question: "how many engineers?"}); w.Code != 200 || resp.Status != "verified" {
+		t.Fatalf("%d %+v", w.Code, resp)
+	}
+	b, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var l logLine
+	if err := json.Unmarshal(b, &l); err != nil {
+		t.Fatal(err)
+	}
+	if l.Corrections != 1 || l.ModelCalls != 3 || l.TokensIn != 300 || l.TokensOut != 15 {
+		t.Errorf("corrections %d, model calls %d, tokens in %d, out %d; want 1, 3, 300, 15\n%s", l.Corrections, l.ModelCalls, l.TokensIn, l.TokensOut, b)
+	}
 }
 
 func TestAskVerifiedWithPlaygroundLink(t *testing.T) {

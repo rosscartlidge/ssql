@@ -210,7 +210,7 @@ func printAnswer(a answer) {
 	if len(a.Docs) > 0 {
 		fmt.Printf("--- docs given: %s\n", strings.Join(a.Docs, ", "))
 	}
-	fmt.Printf("--- %.1fs, %d tokens generated\n", a.Wall.Seconds(), a.GenTokens)
+	fmt.Printf("--- %.1fs, %d model call(s), %d tokens read, %d written\n", a.Wall.Seconds(), a.Calls, a.PromptTokens, a.GenTokens)
 }
 
 func runEval(f *faq, llms []ollama, cases []evalCase, verbose bool) {

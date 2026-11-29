@@ -101,6 +101,7 @@ FORMAT='
 	| "\($B)── \(.time | sub("T"; " ") | sub("Z"; "")) \(.src)\(if .follow_up then " follow-up" else "" end)  \($c)\(.status)\($R)\($D)  \(.seconds * 10 | round / 10)s"
 	  + (if .corrections > 0 then ", \(.corrections) correction\(if .corrections > 1 then "s" else "" end)" else "" end)
 	  + (if .revised then ", revised" else "" end)
+	  + (if (.tokens_in // 0) > 0 then ", \(.model_calls) call\(if .model_calls == 1 then "" else "s" end) \(.tokens_in) in \(.tokens_out) out" else "" end)
 	  + (if .voted == "up" then "  👍" elif .voted == "down" then "  👎" else "" end)
 	  + (if (.pasted_cols // 0) > 0 then ", pasted \(.pasted_cols) cols \(.pasted_rows // 0) rows" else "" end)
 	  + "\($R)\n\($B)Q:\($R) \(.question | clean)"
@@ -134,5 +135,8 @@ out=$(cat_logs | jq -s -r "${args[@]}" --arg n "$n" "$DEFS
 	| (.[] | $FORMAT),
 	  \"\(length) question\(if length == 1 then \"\" else \"s\" end): \" + (group_by(.status) | map(\"\(length) \(.[0].status)\") | join(\", \"))
 	  + ([.[] | select(.voted == \"up\")] | length | if . > 0 then \"; \(.) 👍\" else \"\" end)
-	  + ([.[] | select(.voted == \"down\")] | length | if . > 0 then \"; \(.) 👎\" else \"\" end)")
+	  + ([.[] | select(.voted == \"down\")] | length | if . > 0 then \"; \(.) 👎\" else \"\" end)
+	  + ([.[] | select((.tokens_in // 0) > 0)] | if length > 0 then
+	      \"; tokens over \(length) counted: \(map(.tokens_in) | add) in, \(map(.tokens_out) | add) out (\(map(.tokens_in + .tokens_out) | add / length | round) a question)\"
+	    else \"\" end)")
 if [ -t 1 ]; then printf '%s\n' "$out" | less -R +G; else printf '%s\n' "$out"; fi
