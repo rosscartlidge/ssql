@@ -6,6 +6,7 @@
 #   scripts/faq/install-public.sh stage      # as you: build and stage (no sudo)
 #   sudo scripts/faq/install-public.sh install STAGE  # as root: user, files, unit, start
 #   scripts/faq/install-public.sh status     # is it up, what has it answered
+#   scripts/faq/install-public.sh check [URL]  # ask it, through Funnel, as a visitor would
 #
 # Run `stage` then `install` again to update: the app tree is replaced
 # whole, the user's log and caches are kept.
@@ -109,7 +110,7 @@ install_root() {
 	systemctl --user -M "$USER_NAME@" enable "$UNIT"
 	systemctl --user -M "$USER_NAME@" restart "$UNIT"
 	check_net
-	echo "started $UNIT as $USER_NAME (app $(cat "$APP/REVISION")); check: $0 status"
+	echo "started $UNIT as $USER_NAME (app $(cat "$APP/REVISION")); then, as you: $0 status; $0 check"
 }
 
 # check_net asks, as the service's user, for what the rule must refuse and
@@ -159,12 +160,104 @@ status() {
 	tailscale funnel status 2>&1 | sed 's/^/  /'
 }
 
+# check asks the public instance, at its Funnel address (or URL), what a
+# visitor and a terminal would: the page, a question as a script (DFC169
+# §12.20), the refusals that need no model, and a ?q=&columns= link in
+# headless Chrome (§12.19). Two questions reach the model and the log.
+# It never runs the script it gets back: that comes from a model.
+check() {
+	local url=${1:-} fails=0 tmp code
+	if [ -z "$url" ]; then
+		url=$(tailscale funnel status --json | jq -r '. as $s | .AllowFunnel // {} | keys[] |
+			select($s.Web[.].Handlers["/"].Proxy == "http://127.0.0.1:8485") | "https://" + .' | head -1)
+		[ -n "$url" ] || { echo "check: no Funnel address proxies to 127.0.0.1:8485; give the URL: $0 check URL" >&2; exit 1; }
+	fi
+	url=${url%/}
+	tmp=$(mktemp -d)
+	trap 'rm -rf "$tmp"' RETURN
+	pass() { echo "PASS  $*"; }
+	fail() { echo "FAIL  $*"; fails=$((fails + 1)); }
+	echo "checking $url"
+	# A request that gets no answer writes no file: start each one empty.
+	touch "$tmp/page.html" "$tmp/health" "$tmp/r" "$tmp/answer.sh" "$tmp/dom.html"
+
+	# The page, and whether its script is HEAD's (the footer differs by mode).
+	code=$(curl -s -o "$tmp/page.html" -w '%{http_code}' --max-time 15 "$url/") || code=000
+	if [ "$code" = 200 ] && grep -q 'function fromLink' "$tmp/page.html"; then
+		pass "the page (200, with ?q=/&columns= links)"
+	else
+		fail "the page: HTTP $code, or no fromLink in it"
+	fi
+	sed -n '/^<script>$/,/^<\/script>$/p' "$tmp/page.html" >"$tmp/served.js"
+	git -C "$(repo)" show HEAD:scripts/faq/page.html | sed -n '/^<script>$/,/^<\/script>$/p' >"$tmp/head.js"
+	if [ "$code" != 200 ]; then
+		: # no page to compare
+	elif cmp -s "$tmp/served.js" "$tmp/head.js"; then
+		echo "      its script is HEAD's ($(git -C "$(repo)" rev-parse --short=8 HEAD))"
+	else
+		echo "NOTE  its script differs from HEAD's: stage and install to bring it up to date"
+	fi
+	code=$(curl -s -o "$tmp/health" -w '%{http_code}' --max-time 15 "$url/api/health") || code=000
+	if [ "$code" = 200 ] && jq -e '.public == true' "$tmp/health" >/dev/null 2>&1; then
+		pass "health says public: $(jq -c '{model, busy, today}' "$tmp/health")"
+	else
+		fail "health: HTTP $code, or not the public instance"
+	fi
+
+	# Refusals that need no model.
+	code=$(curl -s -o "$tmp/r" -w '%{http_code}' --max-time 15 --json '{"question":""}' "$url/api/ask?format=sh") || code=000
+	if [ "$code" = 400 ] && [ "$(cat "$tmp/r")" = "# ssql FAQ: ask a question" ]; then
+		pass "an empty question: 400, one comment line"
+	else
+		fail "an empty question: HTTP $code: $(head -c 200 "$tmp/r")"
+	fi
+	code=$(curl -s -o "$tmp/r" -w '%{http_code}' --max-time 15 --json '{"question":"x"}' "$url/api/ask?format=html") || code=000
+	[ "$code" = 400 ] && pass "an unknown format: 400" || fail "an unknown format: HTTP $code"
+	code=$(curl -s -o "$tmp/r" -w '%{http_code}' --max-time 15 -H 'Content-Type: text/plain' -d '{"question":"x"}' "$url/api/ask") || code=000
+	[ "$code" = 415 ] && pass "a POST that is not JSON (a cross-site form): 415" || fail "a POST that is not JSON: HTTP $code"
+
+	# A question as a script: its shape only.
+	code=$(curl -s -o "$tmp/answer.sh" -w '%{http_code}' --max-time 180 \
+		--json '{"question":"how many employees are in each department?"}' "$url/api/ask?format=sh") || code=000
+	if [ "$code" = 200 ] && [ "$(head -1 "$tmp/answer.sh")" = '#!/bin/bash' ] &&
+		grep -qx '# how many employees are in each department?' "$tmp/answer.sh" &&
+		tail -1 "$tmp/answer.sh" | grep -q '^ssql from employees\.csv |'; then
+		pass "a question as a script: $(tail -1 "$tmp/answer.sh")"
+	else
+		fail "a question as a script: HTTP $code:"
+		sed 's/^/        /' "$tmp/answer.sh"
+	fi
+
+	# A link with your columns, in a browser.
+	local chrome
+	chrome=$(command -v google-chrome || command -v chromium || command -v google-chrome-stable || true)
+	if [ -z "$chrome" ]; then
+		echo "SKIP  a ?q=&columns= link: no chrome/chromium"
+	else
+		timeout 240 "$chrome" --headless=new --disable-gpu --no-sandbox --user-data-dir="$tmp/chrome" \
+			--virtual-time-budget=180000 --dump-dom \
+			"$url/?q=total+amount+per+customer&columns=order_id,customer,amount" >"$tmp/dom.html" 2>/dev/null || true
+		if grep -q '<span class="badge verified">checked against your columns' "$tmp/dom.html"; then
+			pass "a ?q=&columns= link: $(grep -o 'ssql from data\.csv[^<]*' "$tmp/dom.html" | head -1)"
+		else
+			fail "a ?q=&columns= link: no answer checked against the columns ($(grep -o '<span class="badge [^"]*">[^<]*' "$tmp/dom.html" | grep -v esc | head -1))"
+		fi
+	fi
+
+	if [ "$fails" -gt 0 ]; then
+		echo "check: $fails failed" >&2
+		return 1
+	fi
+	echo "check: all passed"
+}
+
 case ${1:-} in
 stage) stage ;;
 install) install_root "${2:-}" ;;
 status) status ;;
+check) check "${2:-}" ;;
 *)
-	sed -n '2,13p' "$0"
+	sed -n '2,14p' "$0"
 	exit 2
 	;;
 esac

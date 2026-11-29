@@ -2,7 +2,7 @@
 
 Reference: DFC169
 Created: 2026-11-15
-Last modified: 2026-11-27
+Last modified: 2026-11-29
 
 [Back to Index](./README.md)
 
@@ -1406,3 +1406,27 @@ unknown format), both watched failing on the old handler; and
 LAN instance with gemma4:26b, the hint's own command saved a script that
 printed the department counts, and "can ssql make me a coffee?" exited
 22 with the model's reply as comments.
+
+### 12.21 Checking the public instance after an install (2026-11-29)
+
+`scripts/faq/install-public.sh check [URL]` asks the public instance what
+a visitor and a terminal would. It runs as you, with no sudo, at the
+Funnel address that proxies to 127.0.0.1:8485 (read from `tailscale
+funnel status --json`), or at URL. It checks:
+
+- the page, and whether its script is HEAD's (a NOTE, not a failure,
+  when the install is behind);
+- `/api/health` reports the public instance;
+- three refusals that need no model: an empty question as a script (400,
+  one comment line), an unknown `format` (400), and a POST that is not
+  JSON (415, the cross-site form `sameSite` refuses);
+- a question as a script (§12.20): its shape only. The check never runs
+  what comes back, because it comes from a model;
+- a `?q=…&columns=…` link in headless Chrome (§12.19): the answer's
+  badge reads "checked against your columns".
+
+Two questions reach the model and the log. It exits 1 on any failure. It
+was watched failing against the LAN instance (health: not public) and a
+dead port (every check). The first dead-port run died under `set -e` on a
+file curl never wrote, so each output now starts empty. `install` now
+ends by pointing at `status` and `check`.
