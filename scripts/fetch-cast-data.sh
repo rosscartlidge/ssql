@@ -3,9 +3,14 @@
 # for a "six degrees of Kevin Bacon" graph (`ssql traverse -both`).
 #
 #   scripts/fetch-cast-data.sh            # fetch and write the file
+#   scripts/fetch-cast-data.sh 40 big.csv # a bigger graph: films in 40+ editions
+#
+# MIN_EDITIONS (default 60) is the cutoff below; OUT defaults to the
+# playground's file in a checkout, else ./cast.csv. The codelab points
+# readers here for a fuller graph than the playground's (Ross, 2026-11-30).
 #
 # The source is Wikidata (CC0, public domain), through its SPARQL service:
-# every film (instance of Q11424) with 60 or more Wikipedia language
+# every film (instance of Q11424) with MIN_EDITIONS or more Wikipedia language
 # editions, plus every film Kevin Bacon (Q3454165) was in, with each film's
 # cast members (P161). A film is written "Title (year)", the year its
 # earliest release, so remakes stay apart.
@@ -20,8 +25,15 @@
 # time out, so it asks a decade at a time, retrying each.
 set -euo pipefail
 
-root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-out=$root/cmd/ssql-playground/data/cast.csv
+min=${1:-60}
+[[ $min =~ ^[1-9][0-9]*$ ]] || { echo "fetch-cast-data: MIN_EDITIONS must be a whole number, not '$min'" >&2; exit 2; }
+if [ -n "${2:-}" ]; then
+	out=$2
+elif root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null) && [ -d "$root/cmd/ssql-playground/data" ]; then
+	out=$root/cmd/ssql-playground/data/cast.csv
+else
+	out=./cast.csv
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -56,7 +68,7 @@ echo "fetching from Wikidata:" >&2
 for d in $(seq 1900 10 2020); do
 	query "films_$d" "SELECT ?film ?filmLabel ?year ?actor ?actorLabel WHERE {
   ?film wdt:P31 wd:Q11424; wikibase:sitelinks ?sl; wdt:P161 ?actor.
-  FILTER(?sl >= 60)
+  FILTER(?sl >= $min)
   ?film wdt:P577 ?date. BIND(YEAR(?date) AS ?year) FILTER(?year >= $d && ?year < $((d + 10)))
   $labels
 }"

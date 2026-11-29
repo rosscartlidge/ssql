@@ -754,6 +754,29 @@ ssql from https://rosscartlidge.github.io/ssql/data/cast.csv | ssql to csv cast_
 ssql from cast_full.csv | ssql traverse -from actor -to movie -both -start "Kevin Bacon" -depth hops | ssql where -if-expr 'hops % 2 == 0' | ssql update -set-expr bacon_number 'hops / 2' | ssql group-by bacon_number -count people | ssql sort bacon_number | ssql to table
 ```
 
+That file is a demo, not all of cinema. It holds every film in 60 or more
+Wikipedia languages, plus all of Kevin Bacon's, which keeps it small
+enough for the playground to load. So most actors appear only in their
+biggest films: Mel Gibson only in Braveheart, which is why he is 3 here
+and not 2. For a fuller graph, run the script that builds the file with a
+lower cutoff. It asks Wikidata a decade at a time, so expect minutes, not
+seconds, and it needs `ssql` on your PATH:
+
+```bash
+# codelab: skip — fetches from Wikidata
+curl -fsSLO https://raw.githubusercontent.com/rosscartlidge/ssql/main/scripts/fetch-cast-data.sh
+less fetch-cast-data.sh   # read a script before you run it
+bash fetch-cast-data.sh 40 cast_40.csv
+```
+
+For every film, IMDb publishes its own data as tab-separated files: see
+[IMDb Non-Commercial Datasets](https://data.imdb.com/non-commercial-datasets/).
+`title.principals` lists who was in what, `name.basics` names the people
+and `title.basics` names the films. They are free for personal,
+non-commercial use but may not be redistributed, which is why ssql ships
+Wikidata's instead. `title.principals` alone is about 800 MB compressed: a job for `join`
+and `traverse` on your own machine, not the playground.
+
 That is the everyday toolkit. Everything in Part 2 makes these same
 pipelines faster, bigger, or shareable — the vocabulary does not change.
 
