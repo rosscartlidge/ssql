@@ -162,9 +162,9 @@ code[class*="language-"], pre[class*="language-"] { background: none; font-famil
 
 <!-- ?v= busts the browser cache per deploy: a stale fs-polyfill.js with a
      fresh playground.html made runs die silently (missing new helpers). -->
-<script src="fs-polyfill.js?v=18b995ef"></script>
-<script src="wasm_exec.js?v=18b995ef"></script>
-<script src="ssql-ui.js?v=18b995ef"></script>
+<script src="fs-polyfill.js?v=d84afe98"></script>
+<script src="wasm_exec.js?v=d84afe98"></script>
+<script src="ssql-ui.js?v=d84afe98"></script>
 <script>
 // --- Sample datasets ---
 const SAMPLE_DATASETS = {};
@@ -465,12 +465,22 @@ function listDataset(name, contents, how) {
     b.style.width = 'auto';
     b.textContent = name;
     b.onclick = () => viewDataset(name);
-    const lines = contents.replace(/\n$/, '').split('\n').length;
+    const lines = lineCount(contents);
     const csv = /\.(csv|tsv)$/.test(name);
     const n = csv ? lines - 1 : lines, unit = csv ? 'row' : 'line';
     const note = ' (' + n + ' ' + unit + (n === 1 ? '' : 's') + ', ' + how +
         (DATA_FILES.includes(name) ? ', replaces the sample' : '') + ') · ';
     item.replaceChildren(b, note);
+}
+
+// lineCount counts a file's lines, as text or as bytes (a workspace sent
+// by message can be hundreds of MB: never split it into strings).
+function lineCount(contents) {
+    if (typeof contents === 'string') return contents.replace(/\n$/, '').split('\n').length;
+    let n = 0;
+    for (let i = contents.indexOf(10); i !== -1; i = contents.indexOf(10, i + 1)) n++;
+    if (contents.length && contents[contents.length - 1] !== 10) n++;
+    return n;
 }
 
 // openWorkspace writes a workspace's files and says what came with it.
@@ -500,12 +510,91 @@ function openWorkspace(ws) {
     return ws.pipeline;
 }
 
+// --- Workspaces by message (DFC172) ---
+// A page that frames this one (the FAQ, with a visitor's file of any
+// size, too big for a #w= link) waits for {ssql:"ready"} and replies
+// {ssql:"workspace", v:1, p, files:{name: ArrayBuffer}}. The files go
+// through the #w= checks plus a size cap, land in this page's virtual FS
+// only, and the pipeline is shown, never run: the visitor presses Run.
+// Any page may frame this one and send a workspace; it can only load data
+// into the visitor's own tab, and it cannot read this frame. The reply,
+// {ssql:"loaded", files, bytes} or {ssql:"refused", error}, goes back to
+// the sender only.
+const MESSAGE_MAX_BYTES = 200 << 20;
+let pendingMessage = null; // a workspace that came before the engine was ready
+
+function workspaceFromMessage(d) {
+    if (!d || d.v !== 1 || typeof d.p !== 'string' || d.p.length > (64 << 10) ||
+        !d.files || typeof d.files !== 'object' || Array.isArray(d.files)) {
+        throw new Error('it is not a workspace');
+    }
+    const files = Object.entries(d.files);
+    if (files.length > WORKSPACE_MAX_FILES) throw new Error('it holds ' + files.length + ' files; at most ' + WORKSPACE_MAX_FILES);
+    let total = 0;
+    const out = [];
+    for (const [name, data] of files) {
+        if (!WORKSPACE_FILE.test(name) || name.includes('..')) {
+            throw new Error('it holds a file named ' + JSON.stringify(String(name).slice(0, 80)));
+        }
+        let bytes;
+        if (typeof data === 'string') bytes = new TextEncoder().encode(data);
+        else if (data instanceof ArrayBuffer) bytes = new Uint8Array(data);
+        else throw new Error(name + ' is neither text nor bytes');
+        total += bytes.length;
+        if (total > MESSAGE_MAX_BYTES) throw new Error('its files hold over ' + (MESSAGE_MAX_BYTES >> 20) + ' MB, more than this page takes');
+        out.push([name, bytes]);
+    }
+    return { pipeline: d.p, files: out, bytes: total };
+}
+
+// openMessage loads a workspace that came by message and answers the sender.
+function openMessage(m) {
+    const note = document.getElementById('wsNote');
+    note.style.display = 'block';
+    let ws;
+    try {
+        ws = workspaceFromMessage(m.data);
+    } catch (e) {
+        note.className = 'bad';
+        note.textContent = 'The page around this one sent a pipeline and its files, but ' + e.message + ', so nothing was loaded.';
+        m.reply({ ssql: 'refused', v: 1, error: e.message });
+        return;
+    }
+    const replaced = [];
+    for (const [name, bytes] of ws.files) {
+        if (DATA_FILES.includes(name)) replaced.push(name);
+        _fsWriteFile(name, bytes);
+        // The viewer shows the first 64 KB of a large file.
+        const head = new TextDecoder().decode(bytes.subarray(0, 64 << 10));
+        SAMPLE_DATASETS[name] = bytes.length > (64 << 10) ? head + '\n… (the first 64 KB of ' + bytes.length.toLocaleString() + ' bytes)' : head;
+        listDataset(name, bytes, 'from the page around this one');
+    }
+    const names = ws.files.map(([n]) => n);
+    let text = 'The page around this one sent ' + (names.length ? 'its data: ' + names.join(', ') + ', and a pipeline.' : 'a pipeline.');
+    if (replaced.length) text += ' It replaces the sample ' + replaced.join(', ') + ' in this page.';
+    if (names.length) text += ' The files are in this page only: nothing was uploaded.';
+    text += ' Press Run to run it.';
+    note.className = '';
+    note.textContent = text;
+    document.getElementById('pipeline').value = ws.pipeline;
+    updateClearVisibility();
+    m.reply({ ssql: 'loaded', v: 1, files: names, bytes: ws.bytes });
+}
+
+window.addEventListener('message', e => {
+    // Only the page that frames this one; a reply goes to it alone.
+    if (window.parent === window || e.source !== window.parent || !e.data || e.data.ssql !== 'workspace') return;
+    const m = { data: e.data, reply: msg => e.source.postMessage(msg, e.origin) };
+    if (wasmReady) openMessage(m);
+    else pendingMessage = m;
+});
+
 // --- WASM setup ---
 let wasmReady = false;
 
 async function initWasm() {
     const go = new Go();
-    const result = await WebAssembly.instantiateStreaming(fetch('ssql-playground.wasm?v=18b995ef'), go.importObject);
+    const result = await WebAssembly.instantiateStreaming(fetch('ssql-playground.wasm?v=d84afe98'), go.importObject);
     go.run(result.instance);
 
     // Wait for ssqlReady
@@ -544,7 +633,10 @@ async function initWasm() {
     // preloads its pipeline and runs it; otherwise show the first example.
     const ws = await workspaceFromHash();
     const shared = ws ? openWorkspace(ws) : pipelineFromHash();
-    if (shared !== null) {
+    if (pendingMessage) {
+        openMessage(pendingMessage);
+        pendingMessage = null;
+    } else if (shared !== null) {
         document.getElementById('pipeline').value = shared;
         updateClearVisibility();
         if (shared.includes('from ssh') || shared.includes('from catalog')) {
@@ -556,6 +648,8 @@ async function initWasm() {
         document.getElementById('pipeline').value = EXAMPLES[0];
     }
     updateClearVisibility();
+    // Framed: tell the page around this one it can send a workspace now.
+    if (window.parent !== window) window.parent.postMessage({ ssql: 'ready', v: 1 }, '*');
 }
 
 function showOutput(result, label, restoreProcsub, language) {
