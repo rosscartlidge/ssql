@@ -1430,3 +1430,61 @@ was watched failing against the LAN instance (health: not public) and a
 dead port (every check). The first dead-port run died under `set -e` on a
 file curl never wrote, so each output now starts empty. `install` now
 ends by pointing at `status` and `check`.
+
+### 12.22 Two newer models against gemma4:26b (2026-11-29)
+
+Ross asked whether to move the FAQ to Inkling 2 Mini (Thinking Machines,
+released 2026-11-20), then to try Qwen3.8 27B. Both are open-weight
+models of gemma4:26b's size, and both beat Gemma 4 on the coding and
+tool-use benchmarks their makers publish. The FAQ's own eval decides
+instead: `faq -eval cases.json`, 45 cases, the same `ssql` (v4.148.3)
+and HEAD's faq binary, `think: false`, a 32k context. Inkling needed
+Ollama 0.40.18 or later; Ross upgraded from 0.30.6 to 0.40.19.
+
+| Model | Build | Score | Mean | Median | Slowest |
+|---|---|---|---|---|---|
+| gemma4:26b | MoE, about 4B active | **43/45** | **2.2 s** | 1.6 s | 9.6 s |
+| qwen3.8:27b | dense, Q4_K_M, 16 GB loaded | 43/45 | 3.6 s | 3.0 s | 11.1 s |
+| inkling-2-mini | MoE looped, IQ4_NL, 19 GB | 42/45 | 24.1 s | 24.4 s | 35.5 s |
+
+**The failures:**
+
+- Every model fails `doc-latest-changes`, a stale fact (TODO).
+- gemma fails `quickest-from-syd`: the rows are right, the shape is
+  not. It fails on HEAD too.
+- Qwen fails `update-reads-new-column`. It wrote the right pipeline, a
+  column computed from another new column, and labelled the answer
+  UNSUPPORTED. Telling a visitor that ssql cannot do what it can is the
+  worse kind of wrong answer.
+- Inkling fails `doc-first-codelab`, which the other two pass, and
+  `total-orders`. On `total-orders` it generated about 11,400 tokens
+  until the 2-minute limit cut the request off (Ollama's log: a 500
+  after 2m0s). On the public instance that would hold the one GPU while
+  visitors queue.
+
+One case either way is within run-to-run noise: `flight-city-names` has
+passed and failed for the same model.
+
+**Why Inkling is slow here.** Its generation is fine, about 115
+tokens/s. The time goes on the 12k-token prompt, which it reads at about
+1,000 tokens/s (512-token batches about 0.5 s apart). It also fills the
+24 GB GPU at a 32k context: Ollama reports 0 B free. Each question first
+embeds itself with nomic-embed-text for docsearch. Loading that model
+evicts Inkling, and Inkling then reloads with an empty prompt cache. The
+log shows two model loads about 7 s apart per case. Each case's first
+call took about 20 s, and its review call, made while the model was
+still loaded, 2–5 s. Running the embedding model on the CPU
+(`num_gpu: 0`) or a 16k context would stop the eviction. The prompt
+reading alone would still cost around 12 s a question, so it would not
+change the result, and it was not rerun.
+
+The only NVFP4 build of Inkling, the format it was trained in, is an MLX
+(Apple) build on Ollama, so it cannot run on this RTX 5090.
+
+**Decision: stay on gemma4:26b.** It ties for the best score, and it is
+1.6 times faster than Qwen and 11 times faster than Inkling. Qwen is the
+fallback if gemma ever regresses: it fits beside the embedding model and
+scored the same. Switching means the model name in
+`ssql-faq-public.service`, in `ssql-faq-ollama-filter.service` and in
+the LAN unit, then a restage and install. Then `install-public.sh check`
+(§12.21) and the eval.
