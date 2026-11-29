@@ -34,8 +34,13 @@ nothing here has been run against the API yet (no key).
   the project uses a billing-linked key, whose terms exclude that use (§3).
 - **Then decide whether to leave the laptop.** With the model hosted, the
   rest fits a small always-on machine: a VM with ssql, the jail, the docs
-  and nomic-embed-text on the CPU (§6). Serverless platforms are a poor
-  fit, because the jail needs user namespaces.
+  and nomic-embed-text on the CPU (§6).
+- **Or make the slim ssql its own jail, as WASI** (§9, added the same
+  day). Under a WASI runtime, a stage sees only its run directory and has
+  no network, with no namespaces, bubblewrap or nftables. Measured: a
+  three-stage pipeline in 32 ms, and the reads outside the run directory
+  found nothing. That makes serverless hosting possible. It needs a
+  pipeline runner in Go in place of bash.
 
 ## 1. What the FAQ needs from a model
 
@@ -164,7 +169,7 @@ of 200 questions a day.
 |---|---|---|---|---|
 | **The laptop (today)** | Gemini, local as fallback | as today | none | No GPU while Gemini answers; still needs the laptop on |
 | **A small VM** | Gemini only | bwrap works on a VM | a few dollars a month, or a free tier | nomic on the CPU; Tailscale Funnel or a reverse proxy for TLS |
-| **Serverless (Cloud Run and the like)** | Gemini only | needs user namespaces, which a gVisor sandbox may not give | free tier | The FAQ refuses to start without its jail; it would need another way to isolate runs |
+| **Serverless (Cloud Run and the like)** | Gemini only | bwrap needs user namespaces, which a gVisor sandbox may not give; **the WASI runner (§9) needs none** | free tier | With bwrap the FAQ refuses to start; with §9 the jail is the wasm sandbox |
 
 The VM row is the "service" in the usual sense: always on, the laptop
 free. `install-public.sh` already builds what such a machine needs. It
@@ -189,6 +194,10 @@ there (§5).
 5. **Move to a VM only if the laptop being off becomes the problem.** The
    install script carries over. The new pieces are the VM, its TLS and
    Ollama for embeddings.
+6. **For a real service, build the WASI runner (§9) instead of the VM.** It
+   replaces the jail with a sandbox that needs nothing from the host, so
+   any container platform can run the FAQ. Build it after step 2, because
+   it is only worth having once the model is hosted.
 
 ## 8. To check with an API key
 
@@ -206,8 +215,88 @@ there (§5).
 - The terms for Gemma on a billing-linked project, and whether there is a
   paid price.
 
+## 9. The slim ssql as its own jail: WASI (2026-11-29)
+
+Ross asked whether the slim ssql could be the wasm build. In the visitor's
+browser it could (DFC172 §5), but there "verified" would mean "the
+browser says so". The useful form is on the server. The slim build for
+`wasip1` (`make wasi`) runs under a WASI runtime, and the runtime is the
+sandbox.
+
+**Measured on 2026-11-29.** The build is 23 MB. `wasmtime compile` takes it
+to native code once, in 2 s; each later start is instant. Each stage ran
+with the run directory mapped as the guest's whole filesystem, as
+`wasmtime run --allow-precompiled --env TZ=UTC --dir=.::/ ssql.cwasm ARGS`:
+
+| Run | Result |
+|---|---|
+| `from employees.csv \| group-by dept -count n \| to table` | the right table, **32 ms** for three stages |
+| `from /etc/passwd` | `No such file or directory`: the guest has nothing outside the run directory |
+| `from ../ssql.wasm` | `No such file or directory` |
+| `from https://example.com/x.csv` | refused: slim has no `net/http` (DFC151), and WASI preview 1 has no sockets |
+| schema mode, `update -set-expr d 'nope*2'` | refused with DFC170 §7's error |
+
+Two settings matter:
+
+- **`TZ` must be set.** There is no `/etc/localtime` in the guest, and ssql
+  refuses a local zone it cannot name. That is the right refusal, so the
+  runner sets `TZ=UTC`, as the jail does.
+- **The run directory must be the guest's `/`.** Go's WASI runtime starts
+  in `/`. With only `--dir=.`, a relative path like `employees.csv`
+  failed with "Bad file number".
+
+**What it removes.** bubblewrap, the user namespaces it needs, the
+nftables rule, the `prlimit` wrapper, and the question of which host can
+run them (DFC171). A stage can read its run directory, write to it, and
+write its output; nothing else exists for it. That holds on any host that
+runs the runtime, a serverless container included.
+
+**What it needs: a runner instead of bash.** Today the jail runs the
+pipeline text with bash (`set -o pipefail`, then `stageStatus` for the
+exit codes, `scripts/faq/pipeline.go`). Composing wasm stages with bash on
+the host would put the shell outside the sandbox. A gap in the validator
+(`validatePipeline`) would then be code running on the host. So the FAQ
+server runs the pipeline itself:
+
+- **Stages.** The validated pipeline is already a list of ssql stages.
+  Each becomes a fixed argv for one wasm instance. No shell sees any of
+  it.
+- **Pipes** between stages in Go, with an early stop treated as the bash
+  runner treats SIGPIPE: a stage before the last may end early, the last
+  must succeed.
+- **`<(ssql …)`**, a join's side or `traverse -start-file`: the inner
+  pipeline runs first into a file in the run directory, and the stage
+  gets that path. That is how the playground's shim does it.
+- **Limits per stage.** Memory: wasm32 stops at 4 GB, and the runtime
+  takes a lower cap. Time: wasmtime's epoch interruption, or wazero's
+  context cancellation. Output: the runner caps what it reads.
+- **The runtime.** Either wasmtime as a subprocess per stage (simple; the
+  timings above), or wazero in-process, a pure-Go WASI runtime. wazero
+  compiles the module once at start-up and needs no binary on the host,
+  only the FAQ's own. Measure wazero's start-up and per-stage cost
+  before choosing.
+
+**The semantics question.** This is a second runner, beside bash. The
+playground's JavaScript shim is another, and DFC172 §5 warned that no
+gate compares it with the CLI. Here a gate is cheap: the eval runs every
+case's pipeline and golden through both runners and compares the rows,
+and the FAQ's existing pipeline tests (`TestRunAcceptsAnEarlyStop`, the
+jail tests) gain a WASI lane.
+
+**Effort:** two or three days. The runner and its limits take about a day,
+the `<(…)` handling and the tests another, and the eval comparison and a
+container image the rest. The image would hold the FAQ binary, the
+`.cwasm`, the docs and their embeddings, and nomic-embed-text or a hosted
+embedding model.
+
+**What stays the same.** The validator still allows only ssql stages,
+because a model's pipeline should never be anything else. It is no longer
+the only wall between a visitor and the host.
+
 ## Open questions
 
+- **wazero or wasmtime?** In-process is simpler to deploy. A subprocess
+  is what was measured. Compare them on the eval's pipelines.
 - **Is the hosted model better?** If bf16 scores higher than the local
   4-bit quant, that is a reason to switch on its own.
 - **Gemini's embedding model instead of nomic?** It would remove Ollama
