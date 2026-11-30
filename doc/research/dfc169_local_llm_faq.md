@@ -1601,3 +1601,27 @@ The Departed, David O'Hara and Braveheart.
 - Tom Cruise (1) and Audrey Hepburn (2), who are named nowhere in the docs,
   came back right.
 - The eval gains `bacon-number-gibson`; the Bacon cases pass 3/3.
+
+### 12.26 Commands from the codelab shown as instructions (2026-11-30)
+
+"How can I get a fuller cast graph?" was answered with the codelab's own
+`curl` line for the fetch script, but badged "not verified". The FAQ
+accepted only ssql pipelines, plus the install lines from `README.md`
+and `doc/install.md` as "setup". It also accepted only one command per
+block, so the model's correction dropped the lines that run the script.
+
+**The fix.** `installLines` now also takes the codelab's bash blocks
+marked `# codelab: skip`: the commands a reader runs by hand and doc-test
+cannot, such as a download, duckdb or an install. Only their lines that
+do not run ssql are taken, so a pipeline still has to be verified. A
+reply made only of such lines is a "setup" answer, shown and never run.
+Its badge now reads "commands from the docs: not run here", since these
+are not all install commands.
+
+**Tests.** `TestSetupLines` and `TestAskShellSetup` gain the fetch-script
+block. The tests also cover three cases that must not pass: a curl from
+anywhere else, a download piped into ssql, and `ssql serve` from a skip
+block. Both tests were watched failing without the change.
+
+**On the LAN.** The question came back as "setup" twice, with both the
+download and the line that runs it.

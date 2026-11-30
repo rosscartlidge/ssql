@@ -522,6 +522,11 @@ var (
 // installDocs are the files that own the install commands.
 var installDocs = []string{"README.md", "doc/install.md"}
 
+// codelabDoc's skip-marked bash blocks hold the rest (installLines).
+const codelabDoc = "doc/cli-codelab.md"
+
+var bashBlock = regexp.MustCompile("(?s)```bash\\s*\\n(.*?)```")
+
 // installLines is every line of the install docs' code blocks, split at
 // &&, so an install line in a reply is accepted when the docs say it
 // (Ross's log, 2026-11-22: the README's own `brew tap rosscartlidge/ssql
@@ -543,6 +548,33 @@ func installLines(repo string) (map[string]bool, error) {
 				}
 			}
 		}
+	}
+	// The codelab's skip-marked bash blocks are the commands a reader runs
+	// by hand and doc-test cannot (a download, duckdb, an install): their
+	// lines that are not ssql pipelines are shown as instructions too.
+	// "How can I get a fuller cast graph?" was answered with the codelab's
+	// own curl line and badged a failed pipeline (Ross, 2026-11-30). A
+	// line that runs ssql still goes through the pipeline check.
+	b, err := os.ReadFile(filepath.Join(repo, codelabDoc))
+	if err != nil {
+		return nil, err
+	}
+	n := 0
+	for _, m := range bashBlock.FindAllStringSubmatch(string(b), -1) {
+		if !strings.HasPrefix(strings.TrimSpace(m[1]), "# codelab: skip") {
+			continue
+		}
+		for _, ln := range strings.Split(m[1], "\n") {
+			ln = strings.TrimSpace(trailingNote.ReplaceAllString(ln, ""))
+			if ln == "" || strings.HasPrefix(ln, "#") || strings.HasPrefix(ln, "ssql ") || strings.Contains(ln, "| ssql") {
+				continue
+			}
+			known[ln] = true
+			n++
+		}
+	}
+	if n == 0 {
+		return nil, fmt.Errorf("%s has no '# codelab: skip' bash blocks; installLines reads them", codelabDoc)
 	}
 	if !known["go install github.com/rosscartlidge/ssql/v4/cmd/ssql@latest"] {
 		return nil, fmt.Errorf("the install docs (%s) no longer show `go install …@latest`; installLines reads their code blocks", strings.Join(installDocs, ", "))
