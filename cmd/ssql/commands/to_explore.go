@@ -161,20 +161,21 @@ func registerToExplore(cmd *cf.SubcommandBuilder) {
 			// Enable client-side transforms via the embedded engine —
 			// the SAME slim playground wasm, gzipped (DFC107).
 			if useWasm {
-				// Slim builds (playground, WebVM) carry no engine — since
-				// -wasm is the DEFAULT, downgrade gracefully to light
-				// rather than failing every `to explore`.
-				if !wasm.Available() {
+				// A slim build has an engine only in the playground, whose
+				// page hands its own over (wasm.Engine) — since -wasm is
+				// the DEFAULT, elsewhere downgrade to light rather than
+				// failing every `to explore`.
+				kit, ok := wasm.Engine()
+				if !ok {
 					fmt.Fprintln(os.Stderr, "note: this build carries no embedded engine — generating the light explorer")
 					useWasm = false
+				} else {
+					config.WasmEnabled = true
+					config.WasmExecJS = kit.WasmExecJS
+					config.FsPolyfillJS = kit.FsPolyfillJS
+					config.SsqlUIJS = kit.SsqlUIJS
+					config.WasmBinary = kit.WasmGzBase64
 				}
-			}
-			if useWasm {
-				config.WasmEnabled = true
-				config.WasmExecJS = wasm.WasmExecJS
-				config.FsPolyfillJS = wasm.FsPolyfillJS
-				config.SsqlUIJS = wasm.SsqlUIJS
-				config.WasmBinary = wasm.WasmGzBase64()
 			}
 
 			// Create explorer

@@ -15,20 +15,20 @@ import (
 var wasmGz []byte
 
 //go:embed wasm_exec.js
-var WasmExecJS string
+var wasmExecJS string
 
 //go:embed fs-polyfill.js
-var FsPolyfillJS string
+var fsPolyfillJS string
 
 //go:embed ssql-ui.js
-var SsqlUIJS string
+var ssqlUIJS string
 
-// Available reports whether the embedded engine is present (full builds
-// only — slim builds stub this out to avoid wasm-embedding-wasm).
-func Available() bool { return true }
-
-// WasmGzBase64 returns the gzipped WASM as base64 for inlining in HTML;
-// the page decompresses it with DecompressionStream('gzip').
-func WasmGzBase64() string {
-	return base64.StdEncoding.EncodeToString(wasmGz)
+// Engine returns the embedded engine: a full build always carries one.
+func Engine() (Kit, bool) {
+	return Kit{
+		WasmExecJS:   wasmExecJS,
+		FsPolyfillJS: fsPolyfillJS,
+		SsqlUIJS:     ssqlUIJS,
+		WasmGzBase64: base64.StdEncoding.EncodeToString(wasmGz),
+	}, true
 }

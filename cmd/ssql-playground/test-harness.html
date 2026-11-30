@@ -571,6 +571,40 @@ async function run() {
             "display=" + cf.style.display + " srcdoc=" + (cf.srcdoc || '').length + " output: " + o.slice(0, 120));
     }
 
+    // 12e. `to explore` in the playground makes a page that runs ssql
+    //    itself, as a CLI build's does: the page hands its own engine over
+    //    (ssqlEngineKit → wasm.Engine). Until 2026-11-30 the slim build
+    //    made the light page here, with no engine (Ross, from a FAQ
+    //    answer). The oracle is the made page's own engine answering.
+    {
+        ta.value = "ssql from employees.csv | ssql to explore emp_explore.html";
+        await w.runPipeline();
+        const bytes = w._fsReadFileBytes('emp_explore.html');
+        const ex = document.createElement('iframe');
+        ex.style.cssText = 'width:1200px;height:800px';
+        document.body.appendChild(ex);
+        let detail = 'no page written; output: ' + doc.getElementById('output').textContent.slice(0, 160);
+        let ok = false;
+        if (bytes) {
+            await new Promise(r => { ex.onload = r; ex.src = URL.createObjectURL(new Blob([bytes], { type: 'text/html' })); });
+            const ew = ex.contentWindow;
+            for (let i = 0; i < 400 && !ew.ssqlEngine && !ew.ssqlEngineError; i++) {
+                try { await fetch('test-harness.html?eping=' + i, { cache: 'no-store' }); } catch (e) {}
+                await new Promise(r => setTimeout(r, 50));
+            }
+            if (!ew.ssqlEngine) {
+                detail = 'page ' + bytes.length + ' bytes, engine: ' + (ew.ssqlEngineError || 'none');
+            } else {
+                const rows = ew.ssqlEngine.pipeline([{ dept: 'Eng', n: 1 }, { dept: 'Ops', n: 2 }, { dept: 'Eng', n: 3 }],
+                    [{ op: 'where', field: 'dept', operator: 'eq', value: 'Eng' }]);
+                ok = rows.length === 2 && rows.every(r => r.dept === 'Eng');
+                detail = 'page ' + bytes.length + ' bytes, rows: ' + JSON.stringify(rows);
+            }
+        }
+        ex.remove();
+        record("explore-page-has-engine", ok, detail);
+    }
+
     // 13. Workspace link (#w=...): its files are written, the pipeline
     //    runs on them, and the note names the files and the replaced sample.
     const w3 = document.getElementById('pgws').contentWindow;

@@ -113,6 +113,32 @@ showOutput, window.ssqlUIReady). Edit it once; run BOTH harnesses
     than the deployed playground.
   - The harness's `message-*` cases are its tests.
 
+## `to explore` Pages Made in the Playground
+
+`to explore` embeds the engine so the page runs ssql itself. The
+playground's slim engine can't embed itself, so the page hands its own
+over:
+- After start-up, `prepareEngineKit` fetches `ssql-playground.wasm` (from
+  the cache), gzips it with `CompressionStream`, and sets
+  `window.ssqlEngineKit` = `{wasmGzBase64, wasmExec, fsPolyfill, ssqlUI}`.
+- `wasm.Engine()` in the `slim && js` build reads that global; other slim
+  builds have no engine and make the light page with a note.
+- `runPipeline` waits for the kit when the pipeline has `to explore`.
+- A made page is about 8 MB, like a CLI build's.
+- The harness case `explore-page-has-engine` opens the made page and runs a
+  `where` through its own engine.
+
+## Charts
+
+The chart frame is sandboxed (`allow-scripts`, no same origin). Two
+things learned on 2026-11-30:
+- `showChart` swaps in a fresh frame every time. Clearing `srcdoc` and
+  setting it again in one task left the frame blank in Chrome, so every
+  chart was a white box. The harness case `chart-frame-laid-out` covers it.
+- The chart file is taken from the fs write log, not parsed out of `-o`.
+- Headless gotcha: Chrome does not lay out an off-screen cross-origin
+  frame, so scroll it into view before asserting on its layout.
+
 ## End-to-End Testing (headless Chrome)
 
 ```bash

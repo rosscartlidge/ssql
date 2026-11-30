@@ -1,16 +1,9 @@
-//go:build slim
+//go:build slim && !js
 
-// Slim builds (the playground itself, WebVM) carry no embedded engine —
-// a wasm cannot embed itself, and slim exists to be small. `to explore
-// -wasm` errors loudly under slim.
+// Slim builds outside a browser (WebVM, the FAQ's jail, WASI) carry no
+// engine: a wasm cannot embed itself, and slim exists to be small. `to
+// explore` makes the light page there, and says so.
 package wasm
 
-var (
-	WasmExecJS   string
-	FsPolyfillJS string
-	SsqlUIJS     string
-)
-
-func Available() bool { return false }
-
-func WasmGzBase64() string { return "" }
+// Engine reports that there is no engine to embed.
+func Engine() (Kit, bool) { return Kit{}, false }
