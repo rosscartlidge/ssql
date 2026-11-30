@@ -710,29 +710,40 @@ function runPipeline() {
     if (result.exitCode === 0) showCreatedFiles();
 
     // Check if pipeline produced a chart HTML file
-    if (result.exitCode === 0 && pipeline.includes('to chart')) {
-        const chartFile = extractChartFilename(pipeline);
-        const chartHtml = _fsReadFile(chartFile);
-        if (chartHtml) {
-            showOutput({ stdout: 'Chart rendered below.', stderr: result.stderr, exitCode: 0 }, 'Output');
-            showChart(chartHtml);
-            return;
-        }
+    const chartFile = result.exitCode === 0 ? chartWritten(pipeline) : null;
+    const chartHtml = chartFile && _fsReadFile(chartFile);
+    if (chartHtml) {
+        showOutput({ stdout: 'Chart rendered below.', stderr: result.stderr, exitCode: 0 }, 'Output');
+        showChart(chartHtml);
+        return;
     }
 
     showOutput(result, 'Output');
 }
 
-function extractChartFilename(pipeline) {
-    // Look for -o or -output flag after "to chart", default to chart.html
-    const match = pipeline.match(/to\s+chart\b.*?(?:-o|-output)\s+(\S+)/);
-    return match ? match[1] : 'chart.html';
+// The HTML file a `to chart` stage wrote in this run, from the file
+// system's write log: `to chart` knows its -o grammar, the page does not.
+// A regex over the pipeline text kept the quotes of -o "my chart.html"
+// and drew nothing (2026-11-30).
+function chartWritten(pipeline) {
+    if (!/\bto\s+chart\b/.test(pipeline)) return null;
+    const html = _fsWriteLog().filter(p => /\.html?$/i.test(p) &&
+        !p.startsWith('tmp/') && !p.startsWith('/tmp/'));
+    return html.length ? html[html.length - 1] : null;
 }
 
+// A fresh frame each time. runPipeline clears the frame (hideChart) and
+// fills it here in one task, and Chrome then shows the sandboxed frame
+// blank: the chart's script runs in a document that is never laid out, so
+// every chart was a white box (2026-11-30; harness case
+// chart-frame-laid-out).
 function showChart(html) {
-    const frame = document.getElementById('chartFrame');
+    const old = document.getElementById('chartFrame');
+    const frame = old.cloneNode(false);
+    frame.removeAttribute('srcdoc');
     frame.style.display = '';
     frame.srcdoc = html;
+    old.replaceWith(frame);
 }
 
 function hideChart() {

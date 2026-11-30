@@ -533,6 +533,44 @@ async function run() {
         record("chart-no-parent-script", doc.title === 'ssql playground', "title: " + doc.title);
     }
 
+    // 12c. The chart frame lays out what it is given. runPipeline clears
+    //    the frame (hideChart) and fills it (showChart) in one task; Chrome
+    //    then left the sandboxed frame blank: the chart's script ran in a
+    //    document with no layout, so every chart in the playground was a
+    //    white box (Ross, 2026-11-30). A probe page reports its body's
+    //    height from inside the sandbox; a frame never laid out reports 0.
+    {
+        // The probe posts to its parent, the playground's window.
+        let d = null;
+        w.addEventListener('message', e => {
+            if (e.data && e.data.probe === 'chart-frame') d = e.data;
+        });
+        w.hideChart();
+        w.showChart('<!doctype html><body><h1>chart</h1><script>setInterval(() => parent.postMessage({probe: "chart-frame", sh: document.body.scrollHeight}, "*"), 100)<\/script>');
+        // In view: Chrome does not lay out an off-screen cross-origin frame.
+        doc.getElementById('chartFrame').scrollIntoView();
+        // Real round trips, not timers: virtual time would expire first.
+        for (let i = 0; i < 100 && !(d && d.sh > 0); i++) {
+            try { await fetch('test-harness.html?cping=' + i, { cache: 'no-store' }); } catch (e) {}
+            await new Promise(r => setTimeout(r, 50));
+        }
+        record("chart-frame-laid-out", !!d && d.sh > 0, "probe: " + JSON.stringify(d));
+    }
+
+    // 12d. The chart is drawn whatever the -o name looks like on the
+    //    page: quoted, or with a ./ (2026-11-30, a FAQ answer's quoted
+    //    name wrote the file and drew nothing). The frame shows the file
+    //    the run wrote, not a name parsed out of the pipeline text.
+    for (const [label, out] of [['quoted', '"q chart.html"'], ['dot-slash', './d.html']]) {
+        ta.value = "ssql from range 3\n| ssql update -set-expr a 'n * 2'\n| ssql to chart -x n -y a -o " + out;
+        await w.runPipeline();
+        const cf = doc.getElementById('chartFrame');
+        const o = doc.getElementById('output').textContent;
+        record("chart-drawn-" + label,
+            cf.style.display !== 'none' && (cf.srcdoc || '').includes('<canvas') && /Chart rendered/.test(o),
+            "display=" + cf.style.display + " srcdoc=" + (cf.srcdoc || '').length + " output: " + o.slice(0, 120));
+    }
+
     // 13. Workspace link (#w=...): its files are written, the pipeline
     //    runs on them, and the note names the files and the replaced sample.
     const w3 = document.getElementById('pgws').contentWindow;
