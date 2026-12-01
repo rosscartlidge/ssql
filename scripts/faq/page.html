@@ -119,6 +119,8 @@ footer { color: var(--muted); font-size: 0.82rem; margin-top: 36px; }
     <summary>Ask from a terminal</summary>
     <p>The answer comes back as a script to save, read, then run. If the FAQ has no checked pipeline for the question, <code>curl -f</code> fails and saves nothing; add <code>--fail-with-body</code> to see its reply.</p>
     <pre id="curlhint"></pre>
+    <p>About your own files, as many as you like: send each one's header and first 20 rows under a line naming it, as the columns box does. The answer then reads them by name, and runs where they are.</p>
+    <pre id="curlfiles"></pre>
   </details>
 
   <footer>Runs on a laptop on this network. Questions, their answers and your 👍/👎 are kept, without your address, to improve the FAQ; pasted data is not kept.
@@ -392,7 +394,7 @@ async function runHere(div, link, local) {
 // renderer escapes all text, and only real playground and doc links
 // survive, so a crafted link cannot put markup or a javascript: URL on
 // the page. Votes stay with the asker: shared answers carry no id.
-let session = []; // [{q, r}], oldest first: what Share sends
+let session = []; // [{q, r, h}], oldest first: what Share sends (h: the columns box as sent)
 const shareFields = ['status', 'ran_on', 'program', 'reply', 'pipeline', 'failure', 'output', 'playground', 'docs', 'seconds'];
 
 function clean(r) {
@@ -422,7 +424,7 @@ async function unpack(text) {
 }
 
 document.getElementById('share').onclick = async () => {
-  const x = session.map(e => ({ q: e.q, r: Object.fromEntries(shareFields.filter(k => e.r[k] !== undefined && e.r[k] !== '').map(k => [k, e.r[k]])) }));
+  const x = session.map(e => Object.assign({ q: e.q, r: Object.fromEntries(shareFields.filter(k => e.r[k] !== undefined && e.r[k] !== '').map(k => [k, e.r[k]])) }, e.h ? { h: e.h } : {}));
   const link = location.origin + location.pathname + '#s=' + await pack({ v: 1, t: new Date().toISOString().slice(0, 10), x });
   const n = x.length + ' question' + (x.length === 1 ? '' : 's');
   const box = document.getElementById('sharebox'), input = document.getElementById('sharelink'), note = document.getElementById('sharenote');
@@ -432,7 +434,9 @@ document.getElementById('share').onclick = async () => {
   input.select();
   // A playground link with #w= holds the visitor's pasted files, and the
   // session link holds that link: say it travels with the session.
-  const data = x.some(e => e.r.playground && e.r.playground.startsWith(playgroundURL + '#w=')) ? ' It includes the files you pasted.' : '';
+  // So does the columns box each question was asked with (Ross, 2026-12-01:
+  // a shared session lost "your own data", so a follow-up had none).
+  const data = x.some(e => e.h || (e.r.playground && e.r.playground.startsWith(playgroundURL + '#w='))) ? ' It includes the columns and rows you pasted.' : '';
   try {
     await navigator.clipboard.writeText(link);
     note.textContent = 'Copied: a link to these ' + n + '.' + data;
@@ -459,16 +463,25 @@ async function openShared() {
     return;
   }
   const x = doc.x.filter(e => e && typeof e.q === 'string' && e.r && typeof e.r === 'object').slice(0, 50);
-  for (const e of x) show(e.q, clean(e.r));
+  for (const e of x) show(e.q, clean(e.r), typeof e.h === 'string' ? e.h.slice(0, 20 << 10) : '');
+  // The latest question's columns go back in the box, so a follow-up is
+  // asked about the same data. A textarea's value is text, never markup.
+  const h = x.length ? session[session.length - 1].h : '';
+  if (h) {
+    hdr.value = h;
+    document.getElementById('own').open = true;
+    updateInUse(); fitHdr();
+  }
   const when = typeof doc.t === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(doc.t) ? ' on ' + doc.t : '';
   note.textContent = 'A shared session: ' + x.length + ' question' + (x.length === 1 ? '' : 's') + ' someone asked' + when +
-    '. Each answer was checked when it was asked. Ask your own question, or follow up on the latest answer.';
+    '. Each answer was checked when it was asked.' + (h ? ' The columns it was asked about are in the box below.' : '') +
+    ' Ask your own question, or follow up on the latest answer.';
   note.hidden = false;
   if (x.length) setFollow({ question: x[x.length - 1].q, reply: clean(x[x.length - 1].r).reply || '' });
 }
 
-function show(question, r) {
-  session.push({ q: question, r });
+function show(question, r, h) {
+  session.push({ q: question, r, h: h || '' });
   const div = document.createElement('div');
   div.className = 'answer';
   let label = labels[r.status] || r.status;
@@ -555,7 +568,7 @@ async function ask() {
     const body = await res.json().catch(() => ({ error: res.statusText }));
     if (!res.ok) { status.textContent = body.error || ('error ' + res.status); return; }
     status.textContent = '';
-    show(q, body);
+    show(q, body, header);
     if (body.reply) setFollow({ question: q, reply: body.reply });
     document.getElementById('q').value = '';
   } catch (e) {
@@ -592,10 +605,16 @@ function fromLink() {
   ask();
 }
 
-// The terminal hint names this page's own address, LAN or public.
+// The terminal hints name this page's own address, LAN or public.
+const askURL = location.origin + location.pathname.replace(/[^/]*$/, '') + 'api/ask?format=sh';
 document.getElementById('curlhint').textContent =
-  "curl -sf --json '{\"question\":\"how many employees are in each department?\"}' \\\n  '" +
-  location.origin + location.pathname.replace(/[^/]*$/, '') + "api/ask?format=sh' > answer.sh";
+  "curl -sf --json '{\"question\":\"how many employees are in each department?\"}' \\\n  '" + askURL + "' > answer.sh";
+// Several files go up as the columns box sends them: `--- name` sections
+// in "header" (Ross, 2026-12-01: from a terminal he could send only one).
+document.getElementById('curlfiles').textContent =
+  "for f in orders.csv customers.csv; do echo \"--- $f\"; head -n 21 \"$f\"; done |\n" +
+  "  jq -Rs --arg q 'total order amount per customer name' '{question: $q, header: .}' |\n" +
+  "  curl -sf --json @- '" + askURL + "' > answer.sh";
 
 document.getElementById('ask').addEventListener('submit', e => { e.preventDefault(); ask(); });
 openShared().then(fromLink);

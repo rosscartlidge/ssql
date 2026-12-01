@@ -1,12 +1,19 @@
 package main
 
 import (
+	"bytes"
+	"compress/flate"
 	"context"
+	"encoding/base64"
+	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -231,3 +238,64 @@ run().catch(e => rec('harness-exception', false, String(e && e.stack || e))).fin
   document.getElementById('results').textContent = 'DONE\n' + out.join('\n');
 });
 </script></body>`
+
+// TestPageSharedSessionKeepsTheColumns: a #s= link carries the columns box
+// each question was asked with, and opening it puts the latest back, so a
+// follow-up is checked against the same columns (Ross, 2026-12-01: a shared
+// session lost "your own data").
+func TestPageSharedSessionKeepsTheColumns(t *testing.T) {
+	const pipeline = "ssql from data.csv | ssql group-by customer -sum amount total | ssql to table"
+	srv := pageServer(t, "Sum them with sharedreply:\n```bash\n"+pipeline+"\n```\n")
+	doc := `{"v":1,"t":"2026-12-01","x":[{"q":"what columns?","r":{"status":"prose","reply":"earlier"},"h":"order_id,customer,amount"}]}`
+	var z bytes.Buffer
+	w, _ := flate.NewWriter(&z, flate.BestCompression)
+	w.Write([]byte(doc))
+	w.Close()
+	link := srv.URL + "/?q=" + url.QueryEscape("total amount per customer") + "#s=" + base64.RawURLEncoding.EncodeToString(z.Bytes())
+	dom := dumpPage(t, link)
+	if !strings.Contains(dom, "sharedreply") {
+		t.Fatalf("the follow-up was not answered:\n%s", dom)
+	}
+	if !strings.Contains(dom, "3 columns in use") {
+		t.Errorf("the shared columns are not back in the box")
+	}
+	if !strings.Contains(dom, `<span class="badge verified">checked against your columns`) {
+		t.Errorf("the follow-up was not checked against the shared columns")
+	}
+}
+
+// TestPageFilesRecipeRuns: the page's terminal recipe for several files,
+// copied off the page and run by bash in a folder holding them, sends both
+// and saves a script checked on their rows (Ross, 2026-12-01: from a
+// terminal he could send only one file).
+func TestPageFilesRecipeRuns(t *testing.T) {
+	for _, tool := range []string{"jq", "curl"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip("no " + tool)
+		}
+	}
+	const pipeline = "ssql from orders.csv | ssql join customers.csv -using customer_id | ssql group-by name -sum amount total | ssql to table"
+	srv := pageServer(t, "Join them:\n```bash\n"+pipeline+"\n```\n")
+	dom := dumpPage(t, srv.URL+"/")
+	m := regexp.MustCompile(`(?s)<pre id="curlfiles">(.*?)</pre>`).FindStringSubmatch(dom)
+	if m == nil || strings.TrimSpace(m[1]) == "" {
+		t.Fatalf("the page shows no recipe for several files")
+	}
+	dir := t.TempDir()
+	for _, f := range []string{"orders.csv", "customers.csv"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "cmd", "ssql-playground", "data", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.WriteFile(filepath.Join(dir, f), b, 0o644)
+	}
+	cmd := exec.Command("bash", "-c", "set -o pipefail\n"+html.UnescapeString(m[1]))
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("the recipe failed: %v\n%s", err, out)
+	}
+	script, _ := os.ReadFile(filepath.Join(dir, "answer.sh"))
+	if !strings.Contains(string(script), "checked by running it on the rows you sent") || !strings.Contains(string(script), pipeline) {
+		t.Errorf("the saved script was not checked on both files:\n%s", script)
+	}
+}

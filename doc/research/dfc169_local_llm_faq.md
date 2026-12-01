@@ -2,7 +2,7 @@
 
 Reference: DFC169
 Created: 2026-11-15
-Last modified: 2026-11-30
+Last modified: 2026-12-01
 
 [Back to Index](./README.md)
 
@@ -1625,3 +1625,39 @@ block. Both tests were watched failing without the change.
 
 **On the LAN.** The question came back as "setup" twice, with both the
 download and the line that runs it.
+
+### 12.27 Your own data in shared sessions and from a terminal (2026-12-01)
+
+Ross found two gaps:
+
+- **A shared session lost the visitor's data.** The `#s=` link carried
+  each question and answer, but not the columns box. Whoever opened it
+  could not follow up about the same data. Each session entry now keeps
+  `h`, the columns box as it was sent with that question, and the link
+  carries it. Opening the link puts the latest question's columns back
+  in the box. The box is opened and says how many columns are in use.
+  The share note now says the link includes the columns and rows pasted.
+  The value goes into a textarea, so a crafted link cannot add markup.
+  It is cut to the server's 20 KB cap.
+- **From a terminal, only one file.** `"header"` always took
+  `--- name.csv` sections, the same as the columns box, but the page
+  showed only a question-only command. The "Ask from a terminal" section
+  now gives a recipe for any number of files: a `for` loop over
+  `head -n 21` under `--- $f` lines, `jq -Rs` to make the JSON, and
+  `curl --json @-`. The answer names the files, so the saved script runs
+  in their folder. Naming a lone file matters too: a bare paste is
+  `data.csv`, which is not what the visitor's file is called.
+
+Tests:
+
+- `TestPageSharedSessionKeepsTheColumns` opens a `#s=` link holding
+  columns with a `?q=` follow-up, and checks the answer was checked
+  against those columns.
+- `TestPageFilesRecipeRuns` copies the recipe off the rendered page and
+  runs it with bash in a folder holding orders.csv and customers.csv. It
+  checks the saved script was checked on their rows.
+
+Both were watched failing on the old page. With gemma4:26b, the recipe
+over the two playground files saved a join that ran. The Share button,
+clicked in headless Chrome, produced a link whose entry decodes with
+`h`.
