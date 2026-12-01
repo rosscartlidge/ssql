@@ -151,6 +151,9 @@ func RegisterJoin(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 
 			// Parse all clauses into LookupClauses
 			clauses := parseJoinClauses(ctx.Clauses)
+			if err := refuseKeyCopy(clauses, joinType); err != nil {
+				return err
+			}
 			asof, err := parseAsofSpec(ctx)
 			if err != nil {
 				return err
@@ -307,6 +310,35 @@ func RegisterJoin(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 		}).
 		Done()
 	return cmd
+}
+
+// refuseKeyCopy refuses `-as KEY NEW` in an inner join, where KEY is the
+// clause's own right key: every joined row has it equal to the left key,
+// so NEW is a copy of a column the row already has. The FAQ's model wrote
+// `join kind.csv -on a_kind kind -as kind a_kind_name` meaning the kind's
+// name, got the ids back under a name column, and called it right
+// (DFC169 §12.30, Ross 2026-12-02: refuse it). In a left, right or full
+// join the copy is empty where nothing matched, a match indicator, so it
+// stays. It runs in the handler, before any lane branches, so exec,
+// schema mode and every generator refuse it alike.
+func refuseKeyCopy(clauses []ssql.LookupClause, joinType string) error {
+	if joinType != "" && joinType != "inner" {
+		return nil
+	}
+	for _, c := range clauses {
+		newName, ok := c.FieldRenames[c.RightField]
+		if !ok {
+			continue
+		}
+		on := "-using " + c.RightField
+		if c.LeftField != c.RightField {
+			on = "-on " + c.LeftField + " " + c.RightField
+		}
+		return fmt.Errorf("join -as %s %s: %s is the right side's join key (%s), so in an inner join %s is always a copy of %s — "+
+			"name the right field to copy, such as its name or label column, then its new name",
+			c.RightField, newName, c.RightField, on, newName, c.LeftField)
+	}
+	return nil
 }
 
 // joinOptions are the flags that shape the merged row beyond the key.

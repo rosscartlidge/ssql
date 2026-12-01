@@ -67,7 +67,7 @@ Internal design docs, proposals, retrospectives, and research notes. These captu
 | DFC057 | 2026-03-12 | 2026-03-12 | [GitHub Repository Migration Plan](./github-repo-migration.md) |
 | DFC058 | 2026-03-20 | 2026-04-08 | [ssql Adoption Plan](./adoption-plan.md) |
 | DFC059 | 2026-03-20 | 2026-03-20 | [Catalog Code Generation](./catalog-codegen.md) |
-| DFC060 | 2026-03-20 | 2026-09-15 | [DuckDB vs ssql: A Comparison](./duckdb-vs-ssql.md) |
+| DFC060 | 2026-03-20 | 2026-12-02 | [DuckDB vs ssql: A Comparison](./duckdb-vs-ssql.md) |
 | DFC061 | 2026-03-20 | 2026-03-20 | [GitHub Republish Plan](./github-republish.md) |
 | DFC062 | 2026-03-20 | 2026-03-20 | [Research: Parallel Processing Opportunities in ssql](./parallel-processing.md) |
 | DFC063 | 2026-03-20 | 2026-03-20 | [Parameterized Code Generation](./parameterized-codegen.md) |
@@ -75,7 +75,7 @@ Internal design docs, proposals, retrospectives, and research notes. These captu
 | DFC065 | 2026-03-20 | 2026-10-28 | [Design: `generate ssql` Pipeline Optimizer](./pipeline-optimizer.md) |
 | DFC066 | 2026-03-20 | 2026-03-20 | [Post-Italy: v4.17 → v4.28](./retrospective-v4.17-v4.28.md) |
 | DFC067 | 2026-03-20 | 2026-10-20 | [Research: SQL Generation from ssql Pipelines](./sql-generation.md) |
-| DFC068 | 2026-03-21 | 2026-11-30 | [TODO](./TODO.md) |
+| DFC068 | 2026-03-21 | 2026-12-02 | [TODO](./TODO.md) |
 | DFC069 | 2026-03-21 | 2026-03-21 | [Browser-Based Linux for ssql Playground](./wasm-linux-options.md) |
 | DFC070 | 2026-03-21 | 2026-03-21 | [Design: ssql WASM Playground](./wasm-playground.md) |
 | DFC071 | 2026-03-28 | 2026-03-28 | [Multi-file `ssql from` — Design Doc](./multi-file-from.md) |

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `join -as KEY NEW` on an inner join's own right key (`-on a_kind kind -as kind a_kind_name`, `-using kind -as kind k2`) is refused in every lane: in an inner join the copy always equals the left key, so it is a mistake for the column meant (a name or label). A left, right or full join keeps it, empty where nothing matched. Found by the FAQ, whose model wrote it meaning the looked-up name (DFC169 §12.31).
+
 ## [4.148.4] - 2026-11-29
 
 ### Security

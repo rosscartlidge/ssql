@@ -2,7 +2,7 @@
 
 Reference: DFC068
 Created: 2026-03-21
-Last modified: 2026-11-30
+Last modified: 2026-12-02
 
 [Back to Index](./README.md)
 
@@ -431,6 +431,7 @@ TestSchemaOpsShadowSchemaMode) hold what is fixed.
 
 - [ ] **Run `scripts/fetch-cast-data.sh 40 OUT` once end to end** — it gained MIN_EDITIONS and OUT arguments on 2026-11-30 for the codelab's "fuller graph" pointer (Ross: "maybe a pointer to how to grab a complete cast.csv"), but Wikidata's SPARQL service answered 502 that day even for the known-good 60 query, so only `bash -n` checked it. Run it, note the row count and size in the codelab paragraph (cli-codelab.md, after the Kevin Bacon section), and check that its route checks (Kevin Bacon, Apollo 13, Marilyn Monroe) still pass.
 - [ ] **DFC172 follow-up: measure large local files in the playground** — the FAQ's "Run on your whole file here" (built 2026-11-30, [DFC172](./dfc172_faq_in_page_engine.md) §8) caps a workspace sent by message at 200 MB, a guess. Measure 100 MB and 500 MB CSVs on a desktop and a phone (load, a group-by, memory: the file is held as bytes in the virtual FS and again as Go reads it) and set the cap from that. The playground's own upload button has no cap and reads the file as one string.
+- [x] **FAQ: `join -as KEY NEW` copies the join key and passes as verified** — [DFC169](./dfc169_local_llm_faq.md) §12.30–§12.31 (public log 2026-12-01). Done 2026-12-02 (Ross: refuse it): `join` refuses `-as` on an inner join's own right key in every lane (`refuseKeyCopy`, `TestJoinAsKeyCopyIsLoud`); a left, right or full join keeps it as a match indicator.
 - [ ] **PARKED: the FAQ on a hosted model** — [DFC173](./dfc173_faq_on_a_hosted_model.md) (2026-11-29, parked 2026-11-30, Ross: "great options for the future"). Two independent pieces: (1) the Ollama filter calls `gemma-4-26b-a4b-it` through the Gemini API (the filter as gateway §4, quota §5, data-use terms §3; the key goes in the filter's systemd credential, never the repo; needs a key, §8 lists the checks before relying on it); (2) the slim ssql under WASI (wasmtime AOT, 32 ms a pipeline) as its own jail, so the pipeline runner needs no bubblewrap and could run on any host (§9; a Go pipeline runner replaces `bash -c`, the eval through both runners as the gate, 2–3 days).
 - [ ] **PARKED: read-only codelab workspace on the tailnet as a systemd service** — [DFC131](./dfc131_serve_systemd_tailnet_codelab.md) (2026-09-16, Ross: "what do you think of having this setup via systemd in readonly mode with the codelab data?" → "write a doc to store for later"). Unit drafted (DynamicUser, ProtectSystem=strict, IPAddressAllow tailnet, ExecStartPre `ssql codelab`, `-listen-http tailscale:8080 -readonly`); the design point is that `-dir` is NOT a sandbox, so systemd does the confining. Half a day when wanted: contrib unit + deb (disabled) + a page beside tmux-for-ssql + smoke test.
 

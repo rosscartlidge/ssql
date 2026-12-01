@@ -2,7 +2,7 @@
 
 Reference: DFC060
 Created: 2026-03-20
-Last modified: 2026-09-15
+Last modified: 2026-12-02
 
 [Back to Index](./README.md)
 
@@ -60,7 +60,7 @@ LIMIT 20;
 ```bash
 # ssql: multiple piped stages
 ssql from employees.csv \
-  | ssql join departments.csv -on dept_id id -as id dept_name name dept_name \
+  | ssql join departments.csv -on dept_id id -as name dept_name \
   | ssql where -if start_date ge 2024-01-01 \
   | ssql window -partition dept_name -avg salary dept_avg \
   | ssql update -set-expr 'salary - dept_avg' vs_avg \

@@ -1721,3 +1721,62 @@ A generated Go, Rust or SQL program still shows open, as before.
 `TestPageShowsTheOutput` checks the preview, its 8 lines, the show-all
 button and the playground button. It was watched failing on the old
 page.
+
+### 12.30 A revision that prints nothing does not replace an answer (2026-12-02)
+
+The public log for 2026-12-01 held a run of 16 questions about one task.
+The visitor (pasting 11 columns and 60 rows of three files) wanted the
+`a_kind` and `z_kind` ids and the `relationship` id annotated with names
+from `kind.csv` and `relationship.csv`. The log keeps no outputs, so
+each pipeline was rerun over files of the same shape. Most answers were
+right. Two shapes were marked verified but were wrong:
+
+- **Two answers printed nothing.** They were 06:12 and 06:17, and both
+  were "revised". The join was `-on relationship relationship_name`, an
+  id against a name, so it matched no rows. The review step had shown
+  the model the first answer's output. The model's revision passed every
+  check and replaced the first answer, but it printed no rows. The
+  empty-output hint is given to the model only on the first answer, so
+  nothing caught it. Now a revision that prints no rows, where the first
+  printed some, keeps the first. `noRows` also missed JSON Lines with no
+  records, which is the `_schema` header alone. It now catches that too.
+  Tests: an "empty correction" case in `TestAskReview`, and two JSONL
+  rows in `TestNoRows`. Both were watched failing.
+- **`-as kind a_kind_name` copied the id (04:13, 06:19).** Renaming the
+  right side's join key gives a column equal to the left key, so the
+  "names" were the ids again. The review shown that output replied OK.
+  This is not fixed. A check would have to know `join`'s grammar
+  (DFC115), so it is listed in TODO.
+
+The final answers of the series (06:21 to 06:28) were right. The
+"Michael Caine's Bacon number" answers that evening were right too:
+they printed 2.
+
+### 12.31 `join` refuses a copy of its own key (2026-12-02)
+
+Ross chose to fix §12.30's second finding in `join` itself. The other
+option was a check in the FAQ.
+
+`join -as KEY NEW`, where KEY is the clause's right key in an inner
+join, is now an error in every lane. The check is `refuseKeyCopy` in
+`commands/join.go`. It runs in the handler before any lane branches, so
+exec, schema mode, record, typed and SQL generation all refuse it. The
+message names the key and the column it would copy:
+
+```
+join -as kind a_kind_name: kind is the right side's join key (-on a_kind kind), so in an inner join a_kind_name is always a copy of a_kind — name the right field to copy, such as its name or label column, then its new name
+```
+
+That message is what the FAQ's correction loop shows the model.
+
+A left, right or full join keeps the form. There the copy is empty where
+nothing matched, which makes it a match indicator.
+
+`TestJoinAsKeyCopyIsLoud` covers both `-on` and `-using` in five lanes,
+plus a left join that still runs. All ten lane checks were watched
+failing on the old `join`.
+
+The repo held one use, in `doc/research/duckdb-vs-ssql.md`, and it was
+already malformed (`-as id dept_name name dept_name`). It is now
+`-as name dept_name`. `doc/ai-cli-generation.md`, which the FAQ's prompt
+uses, says RIGHTFIELD is never the key.
