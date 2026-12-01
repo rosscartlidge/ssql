@@ -787,7 +787,8 @@ func TestSampleNotesMatchTheData(t *testing.T) {
 
 // The review turn: shown its output beside the question, the model may
 // correct the shape, and the correction replaces the answer only when it
-// runs; OK, or a correction that fails, keeps the first answer.
+// runs; OK, a correction that fails, or one that prints no rows where the
+// first printed some, keeps the first answer.
 func TestAskReview(t *testing.T) {
 	first := "```bash\nssql from employees.csv | ssql group-by dept -count n\n```"
 	fixed := "```bash\nssql from employees.csv | ssql group-by dept -count n | ssql include n\n```"
@@ -798,6 +799,10 @@ func TestAskReview(t *testing.T) {
 		{"corrected", fixed, "ssql include n", true},
 		{"ok", "OK", "group-by dept -count n", false},
 		{"broken correction", "```bash\nssql from employees.csv | ssql include nope\n```", "group-by dept -count n", false},
+		// A correction that runs but prints no rows: the annotate series on
+		// the public FAQ, 2026-12-01, where a join on the wrong key replaced
+		// an answer with rows and was shown as verified.
+		{"empty correction", "```bash\nssql from employees.csv | ssql where -if dept eq Nowhere | ssql group-by dept -count n\n```", "group-by dept -count n", false},
 	} {
 		s, logPath := testServer(t, first, c.review)
 		s.f.review = true

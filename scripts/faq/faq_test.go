@@ -256,6 +256,8 @@ func TestNoRows(t *testing.T) {
 		"n\n-\n1\n":                           false,
 		"dept  total\n-----------\nSales 3\n": false,
 		"field,type\nn,int\n":                 false,
+		`{"_schema":{"fields":["dept","n"]}}` + "\n":             true,
+		`{"_schema":{"fields":["n"]}}` + "\n" + `{"n":3}` + "\n": false,
 	} {
 		if got := noRows(out); got != want {
 			t.Errorf("noRows(%q) = %v, want %v", out, got, want)

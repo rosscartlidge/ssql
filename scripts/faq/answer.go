@@ -548,7 +548,7 @@ func startIsTarget(p string) string {
 }
 
 // noRows reports output with no data rows: nothing, a table's header and
-// rule alone, or an empty JSON array. A review shown an empty block kept
+// rule alone, an empty JSON array, or JSON Lines' schema header alone. A review shown an empty block kept
 // it: "verified", answering nothing (a Bacon number from a name with a
 // birth year added, 2026-11-26).
 func noRows(out string) bool {
@@ -562,7 +562,8 @@ func noRows(out string) bool {
 	case 0:
 		return true
 	case 1:
-		return lines[0] == "[]"
+		// JSON Lines with no records is its schema header alone.
+		return lines[0] == "[]" || strings.HasPrefix(lines[0], `{"_schema":`)
 	case 2:
 		return strings.Trim(lines[1], "-") == ""
 	}
@@ -576,7 +577,8 @@ var reviewOK = regexp.MustCompile(`(?i)^[\s*_"'` + "`" + `]*ok\b`)
 // once: right rows in the wrong shape was every eval miss on 2026-11-21 (a
 // column not asked for, a month written 2024-11-01T00:00:00Z where the
 // question said 2024-01). A revision replaces the answer only when it
-// passes every check the first one did; anything else keeps the first.
+// passes every check the first one did and prints rows if the first did;
+// anything else keeps the first.
 func (f *faq) reviewed(llm ollama, msgs []message, question string, a answer, box sandbox, v *visitor) answer {
 	out := strings.Split(strings.TrimSpace(a.Output), "\n")
 	if len(out) > 12 {
@@ -601,7 +603,11 @@ func (f *faq) reviewed(llm ollama, msgs []message, question string, a answer, bo
 	}
 	b := a
 	b.Reply, b.Pipeline, b.Ran, b.Checked, b.Output, b.RanOn = reply, p, false, false, "", ""
-	if f.check(&b, box, v) != "" || !b.Ran {
+	// A revision that prints no rows where the first printed some is a
+	// key or a value that no longer matches, not a better answer (a join
+	// on the name column instead of the id replaced an answer with rows,
+	// public FAQ 2026-12-01).
+	if f.check(&b, box, v) != "" || !b.Ran || (noRows(b.Output) && !noRows(a.Output)) {
 		return a
 	}
 	b.Revised = true
