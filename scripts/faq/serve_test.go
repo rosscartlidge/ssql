@@ -1022,24 +1022,47 @@ func TestAskScript(t *testing.T) {
 func TestAskScriptRefuses(t *testing.T) {
 	s, _ := testServer(t, "ssql has no command for that; try a\nmulti-line reply.")
 	w := postScript(t, s.handler(), "sh", askRequest{Question: "can ssql make coffee?"})
-	if w.Code != http.StatusUnprocessableEntity || strings.Contains(w.Body.String(), "#!/bin/bash") {
+	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("a prose answer: %d\n%s", w.Code, w.Body)
-	}
-	for _, line := range strings.Split(strings.TrimRight(w.Body.String(), "\n"), "\n") {
-		if !strings.HasPrefix(line, "#") {
-			t.Errorf("a refusal's line is not a comment: %q", line)
-		}
 	}
 	if !strings.Contains(w.Body.String(), "# multi-line reply.") {
 		t.Errorf("the reply is not in the refusal:\n%s", w.Body)
 	}
+	runRefusal(t, w.Body.String(), "ssql FAQ: no checked pipeline for this question (prose); its reply is in this file")
 	w = postScript(t, s.handler(), "sh", askRequest{Question: ""})
-	if w.Code != http.StatusBadRequest || w.Body.String() != "# ssql FAQ: ask a question\n" {
+	if w.Code != http.StatusBadRequest {
 		t.Errorf("an empty question: %d %q", w.Code, w.Body)
 	}
+	runRefusal(t, w.Body.String(), "ssql FAQ: ask a question")
 	w = postScript(t, s.handler(), "html", askRequest{Question: "how many rows?"})
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "format: sh") {
 		t.Errorf("an unknown format: %d %q", w.Code, w.Body)
+	}
+}
+
+// runRefusal runs a refusal script as a terminal would: it must say msg on
+// stderr, print nothing else, and exit 1; every line but the last two is
+// the shebang or a comment, so nothing the model wrote can run.
+func runRefusal(t *testing.T, script, msg string) {
+	t.Helper()
+	lines := strings.Split(strings.TrimRight(script, "\n"), "\n")
+	if len(lines) < 4 || lines[0] != "#!/bin/bash" || lines[len(lines)-1] != "exit 1" || !strings.HasPrefix(lines[len(lines)-2], "echo ") {
+		t.Fatalf("not a refusal script:\n%s", script)
+	}
+	for _, line := range lines[1 : len(lines)-2] {
+		if !strings.HasPrefix(line, "#") {
+			t.Errorf("a refusal's line is not a comment: %q", line)
+		}
+	}
+	cmd := exec.Command("bash", "-c", script)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
+		t.Errorf("the refusal script exited %v, want 1", err)
+	}
+	if stderr.String() != msg+"\n" || stdout.Len() != 0 {
+		t.Errorf("the refusal script said %q on stderr, %q on stdout; want %q", stderr.String(), stdout.String(), msg)
 	}
 }
 

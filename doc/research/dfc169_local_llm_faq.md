@@ -1666,3 +1666,41 @@ All three were watched failing on the old page. With gemma4:26b, the recipe
 over the two playground files saved a join that ran. The Share button,
 clicked in headless Chrome, produced a link whose entry decodes with
 `h`.
+
+### 12.28 A terminal refusal is a script that says why (2026-12-01)
+
+Ross asked what a terminal gets when it is over the quota. The answer
+was a 429 with one `#` comment line. With the page's `curl -sf`, curl
+saved nothing, but the shell's `> answer.sh` had already emptied the
+file, so `bash answer.sh` ran and said nothing. He suggested
+`echo 'quota exhausted …'`.
+
+Every `?format=sh` refusal is now a refusal script (`refusalScript`).
+It is the shebang, the reason and any detail as comments, then
+`echo 'ssql FAQ: …' >&2` and `exit 1`. The detail is ssql's failure
+and the model's reply. That covers:
+
+- the quota, both per visitor and per day;
+- busy;
+- an empty or oversize question;
+- an answer with no checked pipeline.
+
+The HTTP codes stay (429 with `Retry-After`, 503, 400, 422), so a
+program can still tell a refusal from an answer. The page's commands
+use `curl -s --fail-with-body`. `answer.sh` then always holds either
+the pipeline or the refusal, and curl exits 22 on a refusal, so
+`curl … && bash answer.sh` does not run it. The message is single-quoted
+with `shellQuote`. Everything the model wrote stays in comments, so
+nothing it wrote can run.
+
+Tests:
+
+- `TestAskScriptRefuses` and `TestQuotaRefusalScript` run each refusal
+  with bash and check exit 1. They also check that the message is on
+  stderr, that nothing is on stdout, and that every other line is a
+  comment. Both were watched failing on the old handler.
+- `install-public.sh check` now expects the empty question's refusal
+  script.
+
+With gemma4:26b, "can ssql make me a coffee?" saved a script that printed
+the reason and exited 1; curl exited 22.

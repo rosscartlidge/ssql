@@ -379,27 +379,24 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request) {
 
 // scriptOf is an answer as a terminal wants it (?format=sh): a checked
 // pipeline is a script to save, read and run, with the question and how it
-// was checked as comments. Anything else is 422, the reply as comments,
-// so `curl -f` fails rather than saving something nobody checked.
+// was checked as comments. Anything else is 422 and a refusal script, the
+// reply as comments, which says why and exits 1 when run.
 func scriptOf(question string, resp askResponse, when time.Time) (int, string) {
-	var b strings.Builder
-	comment := func(text string) {
-		for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
-			b.WriteString(strings.TrimRight("# "+line, " ") + "\n")
-		}
-	}
 	if !resp.Verified || resp.Pipeline == "" {
-		comment("ssql FAQ: no checked pipeline for this question (" + resp.Status + ").")
+		var detail []string
 		if resp.Failure != "" {
-			comment(resp.Failure)
+			detail = append(detail, resp.Failure)
 		}
+		msg := "no checked pipeline for this question (" + resp.Status + ")"
 		if resp.Reply != "" {
-			comment("")
-			comment(resp.Reply)
+			detail = append(detail, "", resp.Reply)
+			msg += "; its reply is in this file"
 		}
-		return http.StatusUnprocessableEntity, b.String()
+		return http.StatusUnprocessableEntity, refusalScript(msg, detail...)
 	}
+	var b strings.Builder
 	b.WriteString("#!/bin/bash\n")
+	comment := func(text string) { writeComment(&b, text) }
 	comment(question)
 	comment("ssql FAQ, " + when.Format("2006-01-02") + ": " + checkedHow(resp.RanOn) + ".")
 	comment("It comes from a model: read it before you run it.")
@@ -423,12 +420,34 @@ func checkedHow(ranOn string) string {
 	}
 }
 
-// writeScriptError is writeError for ?format=sh: the message as a comment
-// line, in plain text.
+// writeComment writes text as shell comment lines.
+func writeComment(b *strings.Builder, text string) {
+	for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
+		b.WriteString(strings.TrimRight("# "+line, " ") + "\n")
+	}
+}
+
+// refusalScript is what a terminal gets instead of a pipeline: a script
+// that says why on stderr and exits 1, with any detail (ssql's failure, the
+// model's reply) as comments. The HTTP code still says it is a refusal,
+// so `curl --fail-with-body` saves it and exits 22 (Ross, 2026-12-01: over
+// the quota, `curl -sf` left an empty answer.sh that ran and said nothing).
+func refusalScript(msg string, detail ...string) string {
+	var b strings.Builder
+	b.WriteString("#!/bin/bash\n")
+	writeComment(&b, "ssql FAQ: "+msg)
+	for _, d := range detail {
+		writeComment(&b, d)
+	}
+	b.WriteString("echo " + shellQuote("ssql FAQ: "+msg) + " >&2\nexit 1\n")
+	return b.String()
+}
+
+// writeScriptError is writeError for ?format=sh: a refusal script.
 func writeScriptError(w http.ResponseWriter, code int, msg string) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(code)
-	io.WriteString(w, "# ssql FAQ: "+msg+"\n")
+	io.WriteString(w, refusalScript(msg))
 }
 
 // controlChar is a control character other than tab, newline and

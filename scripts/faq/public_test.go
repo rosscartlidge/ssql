@@ -250,3 +250,30 @@ func TestLogShared(t *testing.T) {
 		}
 	}
 }
+
+// TestQuotaRefusalScript: a terminal over its hourly limit gets 429 and a
+// script that says so when run (Ross, 2026-12-01: `curl -sf` left an empty
+// answer.sh that ran and said nothing).
+func TestQuotaRefusalScript(t *testing.T) {
+	s, _ := testServer(t, "UNSUPPORTED: no")
+	if err := s.makePublic(1, 100); err != nil {
+		t.Fatal(err)
+	}
+	h := s.handler()
+	ask := func() *httptest.ResponseRecorder {
+		b, _ := json.Marshal(askRequest{Question: "read my pdf"})
+		r := newRequest("POST", "/api/ask?format=sh", bytes.NewReader(b))
+		r.RemoteAddr = "127.0.0.1:40000"
+		r.Header.Set("Tailscale-Funnel-Request", "?1")
+		r.Header.Set("X-Forwarded-For", "203.0.113.9")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	ask()
+	w := ask()
+	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") == "" {
+		t.Fatalf("over the limit: %d, Retry-After %q\n%s", w.Code, w.Header().Get("Retry-After"), w.Body)
+	}
+	runRefusal(t, w.Body.String(), "ssql FAQ: that's 1 questions in the last hour, the most one visitor can ask; try again later")
+}

@@ -206,8 +206,8 @@ check() {
 
 	# Refusals that need no model.
 	code=$(curl -s -o "$tmp/r" -w '%{http_code}' --max-time 15 --json '{"question":""}' "$url/api/ask?format=sh") || code=000
-	if [ "$code" = 400 ] && [ "$(cat "$tmp/r")" = "# ssql FAQ: ask a question" ]; then
-		pass "an empty question: 400, one comment line"
+	if [ "$code" = 400 ] && grep -qx "echo 'ssql FAQ: ask a question' >&2" "$tmp/r" && [ "$(tail -1 "$tmp/r")" = "exit 1" ]; then
+		pass "an empty question: 400, a script that says why and exits 1"
 	else
 		fail "an empty question: HTTP $code: $(head -c 200 "$tmp/r")"
 	fi
