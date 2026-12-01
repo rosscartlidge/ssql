@@ -7,9 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.148.5] - 2026-12-02
+
 ### Changed
 
-- `join -as KEY NEW` on an inner join's own right key (`-on a_kind kind -as kind a_kind_name`, `-using kind -as kind k2`) is refused in every lane: in an inner join the copy always equals the left key, so it is a mistake for the column meant (a name or label). A left, right or full join keeps it, empty where nothing matched. Found by the FAQ, whose model wrote it meaning the looked-up name (DFC169 §12.31).
+- **`join -as KEY NEW` on an inner join's own right key is refused**
+  (`-on a_kind kind -as kind a_kind_name`, `-using kind -as kind k2`), in
+  every lane. In an inner join the copy always equals the left key, so it
+  is a mistake for the column meant, usually a name or label. A left,
+  right or full join keeps it, empty where nothing matched. Found by the
+  FAQ, whose model wrote it meaning the looked-up name and called the
+  ids it got back right (DFC169 §12.31).
+
+### Fixed
+
+- **The playground draws charts again.** A chart showed as a white box.
+  Chrome leaves a sandboxed frame blank when its `srcdoc` is cleared and
+  set in the same task, so each chart now gets a fresh frame. The chart
+  file is found from what the pipeline wrote, not by parsing `-o`.
+- **`to explore` in the playground makes the full workspace.** A page
+  made there was the light viewer, with no engine. The playground now
+  hands its own engine to `to explore` (`wasm.Engine`), so the page runs
+  pipelines like one made by an installed ssql.
 
 ## [4.148.4] - 2026-11-29
 
