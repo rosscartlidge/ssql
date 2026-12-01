@@ -299,3 +299,36 @@ func TestPageFilesRecipeRuns(t *testing.T) {
 		t.Errorf("the saved script was not checked on both files:\n%s", script)
 	}
 }
+
+// TestPageHeaderRecipesRun: the page's two hand-written "header" commands,
+// copied off the page and run by bash, save scripts checked as the page
+// says: against the columns, then on the rows.
+func TestPageHeaderRecipesRun(t *testing.T) {
+	if _, err := exec.LookPath("curl"); err != nil {
+		t.Skip("no curl")
+	}
+	const pipeline = "ssql from data.csv | ssql group-by customer -sum amount total | ssql to table"
+	reply := "Sum them:\n```bash\n" + pipeline + "\n```\n"
+	srv := pageServer(t, reply, reply)
+	dom := dumpPage(t, srv.URL+"/")
+	m := regexp.MustCompile(`(?s)<pre id="curlheader">(.*?)</pre>`).FindStringSubmatch(dom)
+	if m == nil {
+		t.Fatalf("the page shows no header commands")
+	}
+	cmds := strings.Split(strings.TrimSpace(html.UnescapeString(m[1])), "\n\n")
+	if len(cmds) != 2 {
+		t.Fatalf("want two header commands, got %d:\n%s", len(cmds), m[1])
+	}
+	for i, want := range []string{"checked against your columns", "checked by running it on the rows you sent"} {
+		dir := t.TempDir()
+		cmd := exec.Command("bash", "-c", cmds[i])
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("command %d failed: %v\n%s", i+1, err, out)
+		}
+		script, _ := os.ReadFile(filepath.Join(dir, "answer.sh"))
+		if !strings.Contains(string(script), want) || !strings.Contains(string(script), pipeline) {
+			t.Errorf("command %d: want %q in the script:\n%s", i+1, want, script)
+		}
+	}
+}

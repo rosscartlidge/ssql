@@ -1657,7 +1657,12 @@ Tests:
   runs it with bash in a folder holding orders.csv and customers.csv. It
   checks the saved script was checked on their rows.
 
-Both were watched failing on the old page. With gemma4:26b, the recipe
+Later, at Ross's request, the section also shows the hand-written form:
+`"header":"order_id,customer,amount"` (checked against the columns),
+and the same with three rows joined by `\n` (run on them).
+`TestPageHeaderRecipesRun` runs both as the page shows them.
+
+All three were watched failing on the old page. With gemma4:26b, the recipe
 over the two playground files saved a join that ran. The Share button,
 clicked in headless Chrome, produced a link whose entry decodes with
 `h`.

@@ -119,6 +119,8 @@ footer { color: var(--muted); font-size: 0.82rem; margin-top: 36px; }
     <summary>Ask from a terminal</summary>
     <p>The answer comes back as a script to save, read, then run. If the FAQ has no checked pipeline for the question, <code>curl -f</code> fails and saves nothing; add <code>--fail-with-body</code> to see its reply.</p>
     <pre id="curlhint"></pre>
+    <p>About your own data: put its columns in <code>"header"</code>, as in the columns box. A header line alone has the pipeline checked against those names; add a few rows (<code>\n</code> between lines) to have it run on them too. Without a name the file is called <code>data.csv</code>.</p>
+    <pre id="curlheader"></pre>
     <p>About your own files, as many as you like: send each one's header and first 20 rows under a line naming it, as the columns box does. The answer then reads them by name, and runs where they are.</p>
     <pre id="curlfiles"></pre>
   </details>
@@ -609,6 +611,10 @@ function fromLink() {
 const askURL = location.origin + location.pathname.replace(/[^/]*$/, '') + 'api/ask?format=sh';
 document.getElementById('curlhint').textContent =
   "curl -sf --json '{\"question\":\"how many employees are in each department?\"}' \\\n  '" + askURL + "' > answer.sh";
+// A header by hand: the columns box's text in "header".
+document.getElementById('curlheader').textContent =
+  "curl -sf --json '{\"question\":\"total amount per customer\",\"header\":\"order_id,customer,amount\"}' \\\n  '" + askURL + "' > answer.sh\n\n" +
+  "curl -sf --json '{\"question\":\"total amount per customer\",\"header\":\"order_id,customer,amount\\n1,ann,20\\n2,bob,15\\n3,ann,5\"}' \\\n  '" + askURL + "' > answer.sh";
 // Several files go up as the columns box sends them: `--- name` sections
 // in "header" (Ross, 2026-12-01: from a terminal he could send only one).
 document.getElementById('curlfiles').textContent =
