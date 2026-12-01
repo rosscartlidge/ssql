@@ -292,9 +292,13 @@ func TestRedact(t *testing.T) {
 	}
 	pipeline := "ssql from unm.csv | ssql join kind.csv -on a_kind kind -as z_name x"
 	got := v.redact(`Error: join -as: right field "z_name" not found (available: kind, kind_name); value "Core Router" in row x1`, pipeline)
-	want := `Error: join -as: right field "z_name" not found (available: kind, …); value "… …" in row …`
+	want := `Error: join -as: right field "z_name" not found (available: kind, …); value "… …" in row x1`
 	if got != want {
 		t.Errorf("redact:\n got %s\nwant %s", got, want)
+	}
+	// A short word stays: the pasted 1 does not hide ssql's count.
+	if got := v.redact("Error: flag -as: requires 1 argument(s)", pipeline); got != "Error: flag -as: requires 1 argument(s)" {
+		t.Errorf("a short word was redacted: %s", got)
 	}
 	var none *visitor
 	if got := none.redact("Error: x (available: a)", ""); got != "Error: x (available: a)" {

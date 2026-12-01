@@ -1820,6 +1820,12 @@ Tests:
 - `TestStartIsTargetIsCorrected` checks the corrected attempt.
 - `TestAskReview` checks each review outcome's attempt.
 
+The first public question after the install showed over-redaction.
+ssql's "flag -as: requires 2 argument(s)" was logged as "requires …
+argument(s)", because 2 was a value in the pasted files. Words under
+three letters are now left alone: they say nothing about the data, and
+they are everywhere in ssql's own messages.
+
 On a dev instance, three of the annotate questions with stand-in files
 all ended unverified. Two attempts were refused by §12.31:
 

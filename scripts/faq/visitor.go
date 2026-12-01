@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // A visitor's own data (DFC169 §9.3, Ross 2026-11-16: paste, no upload):
@@ -306,7 +307,7 @@ var logWord = regexp.MustCompile(`[\p{L}\p{N}_.-]+`)
 
 // redact makes ssql's message safe for the question log: every word of
 // the visitor's pasted files (column names and cell values) that the
-// pipeline does not itself name becomes "…". The pipeline is the model's
+// pipeline does not itself name becomes "…" (words of three letters or more). The pipeline is the model's
 // text and is logged as it is; an error's "(available: …)" list and any
 // value it quotes are the visitor's data, which the page promises is not
 // kept (DFC169 §12.32: logging each attempt's error made this a list of
@@ -330,7 +331,10 @@ func (v *visitor) redact(msg, pipeline string) string {
 		delete(secret, w)
 	}
 	return logWord.ReplaceAllStringFunc(msg, func(w string) string {
-		if secret[w] {
+		// A word under three letters says nothing about the data and is
+		// everywhere in ssql's own words ("requires 2 argument(s)" lost its
+		// 2 to a pasted 2, public log 2026-12-02).
+		if secret[w] && utf8.RuneCountInString(w) >= 3 {
 			return "…"
 		}
 		return w
