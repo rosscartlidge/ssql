@@ -300,3 +300,39 @@ func (v *visitor) counts() (files, cols, rows int) {
 	}
 	return len(v.files), cols, rows
 }
+
+// logWord is a word as redact sees one: names and values are made of these.
+var logWord = regexp.MustCompile(`[\p{L}\p{N}_.-]+`)
+
+// redact makes ssql's message safe for the question log: every word of
+// the visitor's pasted files (column names and cell values) that the
+// pipeline does not itself name becomes "…". The pipeline is the model's
+// text and is logged as it is; an error's "(available: …)" list and any
+// value it quotes are the visitor's data, which the page promises is not
+// kept (DFC169 §12.32: logging each attempt's error made this a list of
+// columns per correction; the last failure leaked it already).
+func (v *visitor) redact(msg, pipeline string) string {
+	if v == nil || msg == "" {
+		return msg
+	}
+	secret := map[string]bool{}
+	for _, f := range v.files {
+		for _, c := range f.cols {
+			for _, w := range logWord.FindAllString(c, -1) {
+				secret[w] = true
+			}
+		}
+		for _, w := range logWord.FindAllString(string(f.csv), -1) {
+			secret[w] = true
+		}
+	}
+	for _, w := range logWord.FindAllString(pipeline, -1) {
+		delete(secret, w)
+	}
+	return logWord.ReplaceAllStringFunc(msg, func(w string) string {
+		if secret[w] {
+			return "…"
+		}
+		return w
+	})
+}

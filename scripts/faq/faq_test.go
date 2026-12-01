@@ -282,3 +282,22 @@ func TestStartIsTarget(t *testing.T) {
 		}
 	}
 }
+
+// TestRedact: a logged error keeps ssql's words and the pipeline's, and
+// loses the visitor's column names and values (DFC169 §12.32).
+func TestRedact(t *testing.T) {
+	v, err := newVisitor(t.TempDir(), t.TempDir(), "--- kind.csv\nkind,kind_name\n1,Core Router\n--- unm.csv\nid,a_kind\nx1,1\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pipeline := "ssql from unm.csv | ssql join kind.csv -on a_kind kind -as z_name x"
+	got := v.redact(`Error: join -as: right field "z_name" not found (available: kind, kind_name); value "Core Router" in row x1`, pipeline)
+	want := `Error: join -as: right field "z_name" not found (available: kind, …); value "… …" in row …`
+	if got != want {
+		t.Errorf("redact:\n got %s\nwant %s", got, want)
+	}
+	var none *visitor
+	if got := none.redact("Error: x (available: a)", ""); got != "Error: x (available: a)" {
+		t.Errorf("no visitor: %s", got)
+	}
+}

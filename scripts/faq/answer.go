@@ -55,6 +55,17 @@ type answer struct {
 	GenTokens    int           // tokens the model wrote, across the turns
 	PromptTokens int           // tokens the model read, across the turns (each call's whole prompt, cached or not)
 	Calls        int           // model calls: the first, each correction, the review
+	Attempts     []attempt     // the pipelines before the answer, and why each was not it
+}
+
+// attempt is one pipeline the answer did not keep: one a correction
+// replaced (with ssql's or the check's first line), or one the review
+// replaced or proposed (DFC169 §12.32, Ross 2026-12-02: the log kept only
+// the last pipeline, so a review could not tell what the corrections
+// fixed).
+type attempt struct {
+	Pipeline string `json:"pipeline"`
+	Failure  string `json:"failure"`
 }
 
 // count adds one model call's time and tokens to the answer's.
@@ -335,6 +346,7 @@ func (f *faq) askAfter(llm ollama, question string, v *visitor, prev *exchange) 
 			return a
 		}
 		a.Retries++
+		a.Attempts = append(a.Attempts, attempt{a.Pipeline, firstLine(problem)})
 		if f.verbose {
 			fmt.Fprintf(os.Stderr, "  retry %d: %s\n    after: %s\n", a.Retries, firstLine(problem), a.Pipeline)
 		}
@@ -603,13 +615,22 @@ func (f *faq) reviewed(llm ollama, msgs []message, question string, a answer, bo
 	}
 	b := a
 	b.Reply, b.Pipeline, b.Ran, b.Checked, b.Output, b.RanOn = reply, p, false, false, "", ""
+	b.Attempts = slices.Clone(a.Attempts)
 	// A revision that prints no rows where the first printed some is a
 	// key or a value that no longer matches, not a better answer (a join
 	// on the name column instead of the id replaced an answer with rows,
 	// public FAQ 2026-12-01).
-	if f.check(&b, box, v) != "" || !b.Ran || (noRows(b.Output) && !noRows(a.Output)) {
+	if problem := f.check(&b, box, v); problem != "" || !b.Ran || (noRows(b.Output) && !noRows(a.Output)) {
+		why := "the review's revision printed no rows; the first answer is kept"
+		if problem != "" {
+			why = "the review's revision failed; the first answer is kept: " + firstLine(problem)
+		} else if !b.Ran {
+			why = "the review's revision did not run; the first answer is kept"
+		}
+		a.Attempts = append(a.Attempts, attempt{p, why})
 		return a
 	}
+	b.Attempts = append(b.Attempts, attempt{a.Pipeline, "replaced by the review's revision"})
 	b.Revised = true
 	return b
 }

@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -106,6 +107,9 @@ type logLine struct {
 	ModelCalls int `json:"model_calls,omitempty"`
 	TokensIn   int `json:"tokens_in,omitempty"`
 	TokensOut  int `json:"tokens_out,omitempty"`
+	// The pipelines before the answer, oldest first, and why each was not
+	// kept (DFC169 §12.32).
+	Attempts []attempt `json:"attempts,omitempty"`
 }
 
 func newServer(f *faq, llm ollama, logPath string) *server {
@@ -523,9 +527,14 @@ func (s *server) record(req askRequest, v *visitor, a answer, resp askResponse) 
 	}
 	l := logLine{Time: time.Now().UTC().Format(time.RFC3339), ID: resp.ID, Question: req.Question, Model: s.llm.model,
 		Pipeline: a.Pipeline, Status: resp.Status, Failure: firstLine(resp.Failure), Reply: clip(a.Reply, 8<<10), Revised: a.Revised, Corrections: a.Retries, Seconds: resp.Seconds,
-		ModelCalls: a.Calls, TokensIn: a.PromptTokens, TokensOut: a.GenTokens}
+		ModelCalls: a.Calls, TokensIn: a.PromptTokens, TokensOut: a.GenTokens, Attempts: a.Attempts}
 	if v != nil {
 		l.PastedFiles, l.PastedCols, l.PastedRows = v.counts()
+		l.Failure = v.redact(l.Failure, a.Pipeline)
+		l.Attempts = slices.Clone(l.Attempts)
+		for i, at := range l.Attempts {
+			l.Attempts[i].Failure = v.redact(at.Failure, at.Pipeline)
+		}
 	}
 	l.FollowUp, l.Public = req.Previous != nil, s.public
 	s.appendLog(l)

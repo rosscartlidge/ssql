@@ -795,14 +795,15 @@ func TestAskReview(t *testing.T) {
 	for _, c := range []struct {
 		name, review, want string
 		revised            bool
+		attempt            string // the log's one attempt's reason, or "" for none
 	}{
-		{"corrected", fixed, "ssql include n", true},
-		{"ok", "OK", "group-by dept -count n", false},
-		{"broken correction", "```bash\nssql from employees.csv | ssql include nope\n```", "group-by dept -count n", false},
+		{"corrected", fixed, "ssql include n", true, "replaced by the review's revision"},
+		{"ok", "OK", "group-by dept -count n", false, ""},
+		{"broken correction", "```bash\nssql from employees.csv | ssql include nope\n```", "group-by dept -count n", false, "the review's revision failed"},
 		// A correction that runs but prints no rows: the annotate series on
 		// the public FAQ, 2026-12-01, where a join on the wrong key replaced
 		// an answer with rows and was shown as verified.
-		{"empty correction", "```bash\nssql from employees.csv | ssql where -if dept eq Nowhere | ssql group-by dept -count n\n```", "group-by dept -count n", false},
+		{"empty correction", "```bash\nssql from employees.csv | ssql where -if dept eq Nowhere | ssql group-by dept -count n\n```", "group-by dept -count n", false, "printed no rows"},
 	} {
 		s, logPath := testServer(t, first, c.review)
 		s.f.review = true
@@ -815,8 +816,14 @@ func TestAskReview(t *testing.T) {
 		if c.name == "ok" && (!strings.Contains(review, "only the counts per department") || !strings.Contains(review, "dept")) {
 			t.Errorf("the review must show the question and the output: %s", review)
 		}
-		if log, _ := os.ReadFile(logPath); strings.Contains(string(log), `"revised":true`) != c.revised {
+		log, _ := os.ReadFile(logPath)
+		if strings.Contains(string(log), `"revised":true`) != c.revised {
 			t.Errorf("%s: log %s", c.name, log)
+		}
+		var l logLine
+		json.Unmarshal(bytes.TrimSpace(log), &l)
+		if c.attempt == "" && len(l.Attempts) != 0 || c.attempt != "" && (len(l.Attempts) != 1 || !strings.Contains(l.Attempts[0].Failure, c.attempt)) {
+			t.Errorf("%s: the log's attempts: %+v", c.name, l.Attempts)
 		}
 	}
 }
@@ -1078,7 +1085,7 @@ func runRefusal(t *testing.T, script, msg string) {
 func TestStartIsTargetIsCorrected(t *testing.T) {
 	bad := "```bash\nssql from cast.csv | ssql traverse -from actor -to movie -both -start \"Mel Gibson\" -depth hops | ssql where -if movie eq \"Mel Gibson\" | ssql update -set-expr bacon_number 'hops / 2' | ssql include bacon_number | ssql to table\n```\n"
 	good := "```bash\nssql from cast.csv | ssql traverse -from actor -to movie -both -start \"Kevin Bacon\" -depth hops | ssql where -if movie eq \"Mel Gibson\" | ssql update -set-expr bacon_number 'hops / 2' | ssql include bacon_number | ssql to table\n```\n"
-	s, _ := testServer(t, bad, good, "OK")
+	s, logPath := testServer(t, bad, good, "OK")
 	w, resp := post(t, s.handler(), askRequest{Question: "What is Mel Gibson's Bacon number?"})
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
@@ -1088,5 +1095,12 @@ func TestStartIsTargetIsCorrected(t *testing.T) {
 	}
 	if !strings.Contains(fmt.Sprint(lastCall), "that is the start itself") {
 		t.Errorf("the correction did not say why")
+	}
+	// The log keeps the corrected pipeline and why (DFC169 §12.32).
+	var l logLine
+	b, _ := os.ReadFile(logPath)
+	json.Unmarshal(bytes.TrimSpace(b), &l)
+	if len(l.Attempts) != 1 || !strings.Contains(l.Attempts[0].Pipeline, `-start "Mel Gibson"`) || !strings.Contains(l.Attempts[0].Failure, "start itself") {
+		t.Errorf("the log's attempts: %+v", l.Attempts)
 	}
 }

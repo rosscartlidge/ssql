@@ -16,6 +16,9 @@
 #   -vote up|down|any   answers with that vote (a visitor's last one); any: voted at all
 #   -n N                the last N only
 #   -brief              no replies: time, status, question, pipeline, failure
+#
+# A question that took corrections or a review shows each earlier pipeline
+# as "tried N" with why it was not kept, oldest first (DFC169 §12.32).
 #   -f                  follow (filters apply; -since and -n do not)
 #
 # A vote is a line of its own ({time, id, vote, question}) naming the
@@ -105,6 +108,7 @@ FORMAT='
 	  + (if .voted == "up" then "  👍" elif .voted == "down" then "  👎" else "" end)
 	  + (if (.pasted_cols // 0) > 0 then ", pasted \(.pasted_cols) cols \(.pasted_rows // 0) rows" else "" end)
 	  + "\($R)\n\($B)Q:\($R) \(.question | clean)"
+	  + ([.attempts // [] | to_entries[] | "\n\($D)tried \(.key + 1):\($R) \(.value.pipeline | clean)\n\($D)   why:\($R) \(.value.failure | clean)"] | join(""))
 	  + (if (.pipeline // "") != "" then "\n\($B)pipeline:\($R) \(.pipeline | clean)" else "" end)
 	  + (if (.failure // "") != "" then "\n\($X)failure:\($R) \(.failure | clean)" else "" end)
 	  + (if $brief or (.reply // "") == "" then "" else "\n\($B)A:\($R)\n\(.reply | clean | split("\n") | map("  " + .) | join("\n"))" end)

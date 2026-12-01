@@ -1780,3 +1780,55 @@ The repo held one use, in `doc/research/duckdb-vs-ssql.md`, and it was
 already malformed (`-as id dept_name name dept_name`). It is now
 `-as name dept_name`. `doc/ai-cli-generation.md`, which the FAQ's prompt
 uses, says RIGHTFIELD is never the key.
+
+### 12.32 Each attempt in the log, with the visitor's data redacted (2026-12-02)
+
+Ross asked for each attempt to be logged. Until now the log kept only the
+final pipeline, so a review could not tell what the corrections fixed,
+or whether §12.31's refusal had fired.
+
+Each log line now has `attempts`, oldest first. An attempt is a pipeline
+the answer did not keep, with the first line of why:
+
+- one a correction replaced, with ssql's error or the check's message;
+- one the review replaced ("replaced by the review's revision");
+- a revision the review proposed and the answer did not take ("the
+  review's revision failed / did not run / printed no rows; the first
+  answer is kept").
+
+`review.sh` shows them as `tried N` and `why` lines before the
+pipeline.
+
+**Redaction.** ssql's errors quote the visitor's data: "(available:
+…)" lists every pasted column, and a value can appear in a message. The
+page promises that pasted data is not kept. With an error per attempt,
+the log would have held the column list once per correction. The final
+`failure` already leaked it; the 06:15 entry of 2026-12-01 kept
+`(available: kind, kind_name)`.
+
+For a question with pasted files, every logged failure, the final one
+included, goes through `visitor.redact`. Each word of the pasted files,
+whether a column name or a cell value, becomes "…" unless that attempt's
+pipeline names it. The pipeline is the model's text and was already
+logged.
+
+Tests:
+
+- `TestAskVisitorColumns`, the existing "salary is not in the log"
+  check, failed when attempts were first logged. Redaction fixed it.
+- `TestRedact` checks a column list and a quoted value.
+- `TestStartIsTargetIsCorrected` checks the corrected attempt.
+- `TestAskReview` checks each review outcome's attempt.
+
+On a dev instance, three of the annotate questions with stand-in files
+all ended unverified. Two attempts were refused by §12.31:
+
+```
+tried 1: ssql from shuffled.csv | ssql join kind.csv -on a_kind kind -as kind a_kind_name | …
+   why: Error: join -as kind a_kind_name: kind is the right side's join key (-on a_kind kind), …
+```
+
+The model's trouble on those files is the key and `-as` order, not the
+refusal. Unverified is better than the "verified" wrong answers of
+§12.30. The eval scored 44/47 (94%), and its three misses are older
+cases that have no join.
