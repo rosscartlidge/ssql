@@ -2,7 +2,7 @@
 
 Reference: DFC169
 Created: 2026-11-15
-Last modified: 2026-12-01
+Last modified: 2026-12-02
 
 [Back to Index](./README.md)
 
@@ -1704,3 +1704,20 @@ Tests:
 
 With gemma4:26b, "can ssql make me a coffee?" saved a script that printed
 the reason and exited 1; curl exited 22.
+
+### 12.29 The output and the playground in plain view (2026-12-02)
+
+Ross: "the output of the command and the playground should be more
+prominent - both are easy to miss". The output sat in a closed "Its
+output" fold, and the playground was one small link among the doc
+references.
+
+Now an answer shows the first 8 lines of its output under a label that
+says what it ran on ("Output on the sample data" or "Output on your
+rows"). A button shows the rest when there is more. The playground link
+is a filled button ("▶ Open in the playground"), and "Run on your whole
+file here" is an outlined one. The doc links sit in one span after them.
+A generated Go, Rust or SQL program still shows open, as before.
+`TestPageShowsTheOutput` checks the preview, its 8 lines, the show-all
+button and the playground button. It was watched failing on the old
+page.

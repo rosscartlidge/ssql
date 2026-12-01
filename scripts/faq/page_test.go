@@ -332,3 +332,22 @@ func TestPageHeaderRecipesRun(t *testing.T) {
 		}
 	}
 }
+
+// TestPageShowsTheOutput: an answer shows the first lines of its output and
+// the playground as a button, with no click (Ross, 2026-12-02: "both are
+// easy to miss"); a longer output offers the rest.
+func TestPageShowsTheOutput(t *testing.T) {
+	const pipeline = "ssql from employees.csv | ssql to table"
+	srv := pageServer(t, "All of them:\n```bash\n"+pipeline+"\n```\n")
+	dom := dumpPage(t, srv.URL+"/?q="+url.QueryEscape("show me every employee"))
+	m := regexp.MustCompile(`(?s)<div class="out"><div class="label">Output on the sample data</div><pre>(.*?)</pre><button type="button" class="link more">Show all (\d+) lines</button>`).FindStringSubmatch(dom)
+	if m == nil {
+		t.Fatalf("no output preview with a show-all button:\n%s", dom)
+	}
+	if n := strings.Count(m[1], "\n") + 1; n != 8 {
+		t.Errorf("the preview shows %d lines, want 8:\n%s", n, m[1])
+	}
+	if !strings.Contains(dom, `<a class="cta" href="https://rosscartlidge.github.io/ssql/playground.html#p=`) {
+		t.Errorf("the playground link is not a button")
+	}
+}

@@ -58,7 +58,17 @@ pre { background: var(--code); border-radius: 8px; padding: 10px 12px; overflow-
 code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em; background: var(--code); padding: 1px 4px; border-radius: 4px; }
 pre code { background: none; padding: 0; }
 .reply p { margin: 8px 0; }
-.links { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.9rem; margin-top: 8px; }
+.links { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 0.9rem; margin-top: 12px; }
+/* The output's first lines and the playground are the answer's payoff:
+   shown, not folded away (Ross, 2026-12-02: "both are easy to miss"). */
+.out { margin-top: 12px; }
+.out .label { font-size: 0.82rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+.out pre { margin: 0; white-space: pre; border-left: 3px solid var(--accent); }
+.out .more { margin-top: 4px; }
+a.cta { display: inline-block; background: var(--accent); color: var(--accent-ink); font-weight: 600;
+  padding: 7px 14px; border-radius: 8px; text-decoration: none; }
+a.cta:hover { filter: brightness(1.08); }
+.links button.runhere { font-size: 0.9rem; padding: 5.5px 12px; }
 a { color: var(--accent); }
 .meta { color: var(--muted); font-size: 0.82rem; margin-top: 10px; }
 details.terminal { margin-top: 28px; font-size: 0.9rem; }
@@ -482,6 +492,7 @@ async function openShared() {
   if (x.length) setFollow({ question: x[x.length - 1].q, reply: clean(x[x.length - 1].r).reply || '' });
 }
 
+const previewLines = 8; // an answer shows this much of its output at once
 function show(question, r, h) {
   session.push({ q: question, r, h: h || '' });
   const div = document.createElement('div');
@@ -501,17 +512,22 @@ function show(question, r, h) {
   if (r.status === 'unverified' && r.failure) html += '<p>ssql said:</p><pre>' + esc(r.failure) + '</pre>';
   if (r.status === 'error') html += '<pre>' + esc(r.failure || '') + '</pre>';
   if (r.output && r.ran_on === 'generated') html += '<details open><summary>The ' + esc(lang === 'SQL' ? 'SQL' : lang + ' program') + '</summary><pre>' + esc(r.output) + '</pre></details>';
-  else if (r.output) html += '<details><summary>Its output</summary><pre>' + esc(r.output) + '</pre></details>';
+  else if (r.output) {
+    const lines = r.output.replace(/\n+$/, '').split('\n');
+    const on = r.ran_on === 'your-rows' ? 'Output on your rows' : r.ran_on === 'setup' ? 'Output' : 'Output on the sample data';
+    html += '<div class="out"><div class="label">' + on + '</div><pre>' + esc(lines.slice(0, previewLines).join('\n')) + '</pre>' +
+      (lines.length > previewLines ? '<button type="button" class="link more">Show all ' + lines.length + ' lines</button>' : '') + '</div>';
+  }
   const links = [];
   // A checked answer over files from this computer can run on all of them here.
   const local = r.playground ? localRead(r.pipeline || '').map(n => [n, localFiles.get(n)]) : [];
   // A #w= link carries the visitor's files: say so, since the link is their data
   // (for a file from this computer, only the rows that were sent).
-  if (r.playground) links.push('<a href="' + esc(r.playground) + '" target="_blank" rel="noopener">' +
+  if (r.playground) links.push('<a class="cta" href="' + esc(r.playground) + '" target="_blank" rel="noopener">▶ ' +
     (!r.playground.startsWith(playgroundURL + '#w=') ? 'Open in the playground ↗' :
       local.length ? 'Open in the playground with the rows sent ↗' : 'Open in the playground with your files ↗') + '</a>');
-  if (r.docs && r.docs.length) links.push('Docs: ' + r.docs.map(docLink).join(', '));
-  if (local.length) links.push('<button type="button" class="link runhere">Run on your whole ' + (local.length === 1 ? 'file' : 'files') + ' here ↓</button>');
+  if (r.docs && r.docs.length) links.push('<span class="docs">Docs: ' + r.docs.map(docLink).join(', ') + '</span>');
+  if (local.length) links.push('<button type="button" class="secondary runhere">Run on your whole ' + (local.length === 1 ? 'file' : 'files') + ' here ↓</button>');
   if (links.length) html += '<div class="links">' + links.join('') + '</div>';
   html += '<div class="meta">' + r.seconds.toFixed(1) + ' s</div>';
   html += '<div class="actions"><button type="button" class="link follow">Follow up on this answer</button>';
@@ -522,6 +538,14 @@ function show(question, r, h) {
   const ex = { question, reply: r.reply || '' };
   div.querySelector('.actions .follow').onclick = () => { setFollow(ex); document.getElementById('q').focus(); };
   div.querySelectorAll('.vote').forEach(b => { b.onclick = () => vote(div, r.id, b.dataset.vote); });
+  const more = div.querySelector('.out .more');
+  if (more) more.onclick = () => {
+    const pre = div.querySelector('.out pre'), all = more.dataset.all !== '1';
+    const lines = r.output.replace(/\n+$/, '').split('\n');
+    pre.textContent = (all ? lines : lines.slice(0, previewLines)).join('\n');
+    more.dataset.all = all ? '1' : '';
+    more.textContent = all ? 'Show the first ' + previewLines + ' lines' : 'Show all ' + lines.length + ' lines';
+  };
   const rh = div.querySelector('.runhere');
   if (rh) rh.onclick = () => { rh.disabled = true; runHere(div, r.playground, new Map(local)); };
   document.getElementById('answers').prepend(div);
