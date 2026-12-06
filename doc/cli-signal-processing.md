@@ -182,6 +182,15 @@ ssql from multi_freq.csv | \
 
 One of the most powerful signal processing techniques: transform to frequency domain, remove unwanted frequencies, transform back.
 
+`ifft` puts each row back at its bin by the `index` column `fft` writes,
+so a bin that `where` dropped is zero: that is how the high-pass and
+notch filters below work. A filter that removes the *highest* bins (a
+low-pass, a band-pass) is different: without the last bins `ifft` cannot
+tell how long the spectrum was, so the signal would come back shorter
+(resampled). Those filters set the magnitudes to zero with `update`
+instead, which keeps every bin and the signal's length. Zeroing works for
+every filter, if you prefer one form.
+
 ### Low-Pass Filter (Remove High Frequencies)
 
 ```bash
@@ -205,10 +214,10 @@ ssql from noisy_signal.csv | \
   ssql limit 500 | \
   ssql to chart -x time -y amplitude -output noisy.html
 
-# Apply low-pass filter: FFT -> remove high frequencies -> IFFT
+# Apply low-pass filter: FFT -> zero the frequencies above 100 Hz -> IFFT
 ssql from noisy_signal.csv | \
   ssql fft -field amplitude -rate 1000 -phase | \
-  ssql where -if frequency le 100 | \
+  ssql update -set-expr magnitude 'frequency > 100 ? 0.0 : magnitude' | \
   ssql ifft -magnitude magnitude -phase phase | \
   ssql to chart -x index -y signal -output filtered.html
 
@@ -221,8 +230,7 @@ echo "Compare noisy.html and filtered.html"
 # Keep only frequencies between 40-60 Hz (isolate the 50 Hz component)
 ssql from multi_freq.csv | \
   ssql fft -field amplitude -rate 1000 -phase | \
-  ssql where -if frequency ge 40 | \
-  ssql where -if frequency le 60 | \
+  ssql update -set-expr magnitude 'frequency < 40 || frequency > 60 ? 0.0 : magnitude' | \
   ssql ifft -magnitude magnitude -phase phase | \
   ssql to chart -x index -y signal -output bandpass.html
 ```

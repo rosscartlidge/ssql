@@ -717,3 +717,40 @@ func TestCorrelateFilterLag(t *testing.T) {
 		t.Errorf("same-length output: %d records, lag present %v", len(same), same[0].Has("lag"))
 	}
 }
+
+// TestSpectrumBins: rows go to their index, a bin no row names is zero,
+// rows without an index are the bins in order, and a malformed index is
+// an error (DFC169 §12.34).
+func TestSpectrumBins(t *testing.T) {
+	rec := func(kv ...any) Record {
+		m := MakeMutableRecord()
+		for i := 0; i < len(kv); i += 2 {
+			switch v := kv[i+1].(type) {
+			case int:
+				m = m.Int(kv[i].(string), int64(v))
+			case float64:
+				m = m.Float(kv[i].(string), v)
+			}
+		}
+		return m.Freeze()
+	}
+	mag, ph, err := SpectrumBins([]Record{rec("index", 3, "m", 3.0, "p", 0.3), rec("index", 1, "m", 1.0, "p", 0.1)}, "m", "p")
+	if err != nil || !slices.Equal(mag, []float64{0, 1, 0, 3}) || !slices.Equal(ph, []float64{0, 0.1, 0, 0.3}) {
+		t.Errorf("by index: %v %v %v", mag, ph, err)
+	}
+	mag, _, err = SpectrumBins([]Record{rec("m", 5.0, "p", 0.0), rec("m", 6.0, "p", 0.0)}, "m", "p")
+	if err != nil || !slices.Equal(mag, []float64{5, 6}) {
+		t.Errorf("no index: %v %v", mag, err)
+	}
+	for name, rows := range map[string][]Record{
+		"repeated":     {rec("index", 1, "m", 1.0), rec("index", 1, "m", 2.0)},
+		"negative":     {rec("index", -2, "m", 1.0)},
+		"a float":      {rec("index", 1.5, "m", 1.0)},
+		"missing":      {rec("index", 0, "m", 1.0), rec("m", 2.0)},
+		"past the cap": {rec("index", maxSpectrumBins, "m", 1.0)},
+	} {
+		if _, _, err := SpectrumBins(rows, "m", "p"); err == nil {
+			t.Errorf("%s index: no error", name)
+		}
+	}
+}

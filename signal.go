@@ -5,6 +5,7 @@ import (
 	"iter"
 	"math"
 	"math/cmplx"
+	"slices"
 )
 
 // Signal represents a time-domain signal as a sequence of float64 values.
@@ -751,24 +752,17 @@ func FFTFilter(field string, sampleRate float64, includePhase bool) Filter[Recor
 
 // IFFTFilter returns a filter that computes inverse FFT from magnitude and phase fields.
 // This reconstructs the time-domain signal from frequency-domain data.
-// Output records have index and the specified outputField.
+// Each record is a bin, placed at its index field when the records have
+// one (fft writes it), so a bin a where dropped is zero (SpectrumBins).
+// Output records have index and the specified outputField. A malformed
+// spectrum panics with the error, as RequireFields does.
 func IFFTFilter(magnitudeField, phaseField, outputField string) Filter[Record, Record] {
 	return func(records iter.Seq[Record]) iter.Seq[Record] {
 		return func(yield func(Record) bool) {
-			// Collect all records
-			collected := make([]Record, 0)
-			for r := range records {
-				collected = append(collected, r)
+			magnitude, phase, err := SpectrumBins(slices.Collect(records), magnitudeField, phaseField)
+			if err != nil {
+				panic(err)
 			}
-
-			// Extract magnitude and phase from fields
-			magnitude := make([]float64, len(collected))
-			phase := make([]float64, len(collected))
-			for i, r := range collected {
-				magnitude[i] = GetOr(r, magnitudeField, 0.0)
-				phase[i] = GetOr(r, phaseField, 0.0)
-			}
-
 			if len(magnitude) == 0 {
 				return
 			}
@@ -776,8 +770,7 @@ func IFFTFilter(magnitudeField, phaseField, outputField string) Filter[Record, R
 			// Compute inverse FFT
 			signal, err := IFFT(magnitude, phase)
 			if err != nil {
-				// Can't return error from iterator, just return empty
-				return
+				panic(fmt.Errorf("ifft: %w", err))
 			}
 
 			// Yield signal records
@@ -791,6 +784,84 @@ func IFFTFilter(magnitudeField, phaseField, outputField string) Filter[Record, R
 			}
 		}
 	}
+}
+
+// binIndex is a record's index as a bin number: an integer, or a float
+// that is a whole number, not negative. GetOr would truncate 1.5 to 1.
+func binIndex(r Record) (int64, bool) {
+	v, ok := Get[any](r, "index")
+	if !ok {
+		return 0, false
+	}
+	if k, isInt := v.(int64); isInt {
+		return k, k >= 0
+	}
+	if f, isFloat := v.(float64); isFloat && f >= 0 && f == math.Trunc(f) && f < maxSpectrumBins {
+		return int64(f), true
+	}
+	return 0, false
+}
+
+// maxSpectrumBins bounds the spectrum an index can ask for: 16 M bins is
+// a 32 M-sample signal, and a stray index must not allocate gigabytes.
+const maxSpectrumBins = 1 << 24
+
+// SpectrumBins reads a spectrum's bins from records, one bin a record:
+// its magnitude and phase fields. When the records have an index field
+// (fft writes one), each bin goes at its index and a bin no record names
+// is zero, so filtering a spectrum with where (a high-pass, a notch)
+// removes those frequencies. Read in row order instead, as ifft
+// did until 2026-12-06, the bins after a gap moved down to fill it: a
+// 20 Hz tone came back at about 12 Hz (found through the FAQ, DFC169
+// §12.34). Without an index the rows are the bins in order.
+//
+// Bins removed from the END of the spectrum (a low-pass or band-pass
+// written as a where) cannot be told from a shorter spectrum, and give a
+// shorter, resampled signal; set those magnitudes to zero to keep the
+// length.
+//
+// An index that is not a non-negative integer, a repeated index, or a
+// record without one when the others have it is an error.
+func SpectrumBins(records []Record, magnitudeField, phaseField string) (magnitude, phase []float64, err error) {
+	if len(records) == 0 {
+		return nil, nil, nil
+	}
+	if !records[0].Has("index") {
+		magnitude = make([]float64, len(records))
+		phase = make([]float64, len(records))
+		for i, r := range records {
+			magnitude[i] = GetOr(r, magnitudeField, 0.0)
+			phase[i] = GetOr(r, phaseField, 0.0)
+		}
+		return magnitude, phase, nil
+	}
+	at := make([]int64, len(records))
+	var last int64
+	for i, r := range records {
+		k, ok := binIndex(r)
+		if !ok {
+			v, _ := Get[any](r, "index")
+			return nil, nil, fmt.Errorf("ifft: row %d's index is %v; each bin needs a non-negative integer index (fft writes one), or no row has an index and the rows are the bins in order", i+1, v)
+		}
+		if k >= maxSpectrumBins {
+			return nil, nil, fmt.Errorf("ifft: row %d's index %d is past the largest spectrum ifft builds (%d bins)", i+1, k, maxSpectrumBins)
+		}
+		at[i] = k
+		last = max(last, k)
+	}
+	magnitude = make([]float64, last+1)
+	phase = make([]float64, last+1)
+	seen := make([]bool, last+1)
+	for i, r := range records {
+		k := at[i]
+		if seen[k] {
+			return nil, nil, fmt.Errorf("ifft: index %d appears twice; a spectrum has one row per bin", k)
+		}
+		seen[k] = true
+		magnitude[k] = GetOr(r, magnitudeField, 0.0)
+		phase[k] = GetOr(r, phaseField, 0.0)
+	}
+	return magnitude, phase, nil
 }
 
 // ConvolveFilter returns a filter that applies convolution and adds the result as a new field.

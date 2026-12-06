@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`ifft` places each row at its bin by the `index` field** (`fft` writes
+  it), so a bin a `where` dropped is zero. It read the rows as bins 0, 1,
+  2… whatever their index, so `fft | where -if frequency ge 10 | ifft`, a
+  high-pass, moved every remaining frequency down (a 20 Hz tone came back
+  at about 12 Hz) and shortened the signal, exit 0. Exec and generated Go
+  share the reader (`ssql.SpectrumBins`); a repeated, negative or
+  fractional index is an error, and `IFFTFilter` no longer swallows one.
+  Input without an index is read in row order, as before. Dropping the
+  highest bins (a low-pass or band-pass written as a `where`) still
+  shortens the signal: set those magnitudes to 0 with `update`.
+- **`doc/cli-signal-processing.md`:** the low-pass and band-pass examples
+  zero their bins with `update` (they shortened the signal), and the
+  section says how `ifft` places bins. Found through the FAQ: a visitor's
+  high-pass answer copied the doc and was marked verified (DFC169
+  §12.34).
+
 ## [4.148.5] - 2026-12-02
 
 ### Changed

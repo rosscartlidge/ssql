@@ -2031,7 +2031,8 @@ func WithSignal(records iter.Seq[Record], field string, signal Signal) iter.Seq[
 func SpectrumToRecords(spectrum *Spectrum, sampleRate float64) iter.Seq[Record]           // index, frequency, magnitude, phase
 
 func FFTFilter(field string, sampleRate float64, includePhase bool) Filter[Record, Record]
-func IFFTFilter(magnitudeField, phaseField, outputField string) Filter[Record, Record]
+func IFFTFilter(magnitudeField, phaseField, outputField string) Filter[Record, Record] // each record a bin, placed by its index (SpectrumBins)
+func SpectrumBins(records []Record, magnitudeField, phaseField string) (magnitude, phase []float64, err error) // bins at their index field, missing ones zero; no index: row order
 func ConvolveFilter(field, outputField string, kernel Signal, same bool) Filter[Record, Record]
 func AutoConvolveFilter(field, outputField string, same bool) Filter[Record, Record]
 func CorrelateFilter(fieldA, fieldB, outputField string, same bool) Filter[Record, Record]

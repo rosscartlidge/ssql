@@ -1849,3 +1849,47 @@ results. The code lost its second mode: `privateOnly`, `-lan`,
 the public mode. `scripts/faq/install.sh` replaces `install-public.sh`,
 and `review.sh` reads the container's log (`-old` for the retired ones).
 Sections 11 and 12 above describe the instances as they were.
+
+### 12.34 A verified high-pass filter that shifted the frequencies (2026-12-06)
+
+The first visitor question after the container switch-over (§12.33) was
+"How do I apply a high-pass filter to a signal?". The answer, verified
+after two corrections, was the documented pattern
+`fft -phase | where -if frequency ge 10 | ifft`. It ran, and it was
+wrong: `ifft` read its rows as bins 0, 1, 2… regardless of their
+`index`, so dropping the low bins moved every remaining frequency down.
+On 2 Hz + 20 Hz at 100 Hz, the result had 204 samples instead of 256, and
+its strongest tone was about 12 Hz. `doc/cli-signal-processing.md`
+showed the pattern for a low-pass, a band-pass, a notch and an ECG
+high-pass; the model had copied it.
+
+Ross chose both fixes:
+
+- **`ifft` places each row by `index`** (`ssql.SpectrumBins`, used by
+  exec and by `IFFTFilter` in generated Go). A dropped bin is zero, so a
+  high-pass or a notch by `where` is now right. A repeated, negative or
+  fractional index is an error, where `IFFTFilter` used to swallow its
+  errors and yield nothing. Bins dropped from the top (a low-pass, a
+  band-pass) cannot be told from a shorter spectrum and still shorten the
+  signal.
+- **The doc's low-pass and band-pass zero their bins** with
+  `update -set-expr magnitude 'frequency > 100 ? 0.0 : magnitude'`, and
+  the section says why. Each documented form was checked on an exact-bin
+  signal: 256 samples and the right tone.
+
+Tests:
+
+- `TestIFFTPlacesBinsByIndex` (`cmd/ssql`): the high-pass gives back
+  sin(2π·20t) sample for sample in exec, record and typed, and a repeated
+  index is refused. Without the fix, all three lanes gave 216 samples
+  and the repeated index exited 0.
+- `TestSpectrumBins`: placement, row order without an index, and the
+  malformed indexes. A fractional index was first truncated by `GetOr`
+  (1.5 read as 1); the index is now read raw.
+- **Eval case `signal-high-pass`:** its golden zeroes the bins, so the
+  `where` form passes only if `ifft` places bins. It failed with the old
+  `ifft` (204 rows, want 256) and passes now.
+
+"Verified" meant the pipeline ran and printed rows; nothing checked what
+the rows meant. The eval case covers this question, but not the general
+gap.

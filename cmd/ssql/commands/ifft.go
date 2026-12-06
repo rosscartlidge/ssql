@@ -14,10 +14,10 @@ import (
 // RegisterIFFT registers the ifft subcommand
 func RegisterIFFT(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 	cmd.Subcommand("ifft").
-		Description("Compute Inverse Fast Fourier Transform to reconstruct time-domain signal").
+		Description("Compute Inverse Fast Fourier Transform to reconstruct time-domain signal. Each row is a bin, placed at its index field (fft writes it), so bins a where dropped are zero: a high-pass or notch filter. Dropping the highest bins (a low-pass, a band-pass) shortens the signal instead; set their magnitude to 0 with update").
 		Example("ssql from spectrum.csv | ssql ifft -magnitude mag -phase phase", "Reconstruct signal from magnitude and phase").
 		Example("ssql ifft -file spectrum.arrow -magnitude mag -phase phase", "Direct Arrow read (fastest)").
-		Example("ssql from signal.csv | ssql fft -field value -phase | ssql ifft -magnitude magnitude -phase phase", "Round-trip FFT then IFFT").
+		Example("ssql from signal.csv | ssql fft -field value -rate 100 -phase | ssql where -if frequency ge 10 | ssql ifft -magnitude magnitude -phase phase", "High-pass filter: drop the bins under 10 Hz").
 		Flag("-file").
 		String().
 		Global().
@@ -103,11 +103,8 @@ func RegisterIFFT(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 				if rerr != nil {
 					return rerr
 				}
-				magnitude = make([]float64, len(records))
-				phase = make([]float64, len(records))
-				for i, r := range records {
-					magnitude[i] = ssql.GetOr(r, magnitudeField, 0.0)
-					phase[i] = ssql.GetOr(r, phaseField, 0.0)
+				if magnitude, phase, err = ssql.SpectrumBins(records, magnitudeField, phaseField); err != nil {
+					return err
 				}
 			} else {
 				// Read from stdin (pipeline mode)
@@ -119,12 +116,12 @@ func RegisterIFFT(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 				if err := validateFieldsSchema(schemaAndRecords.Schema, []string{magnitudeField, phaseField}, "ifft"); err != nil {
 					return err
 				}
+				// Each row goes to its bin by index, so a where that
+				// dropped bins zeroes them (ssql.SpectrumBins, the one
+				// reader generated code uses too).
 				records := slices.Collect(schemaAndRecords.Records)
-				magnitude = make([]float64, len(records))
-				phase = make([]float64, len(records))
-				for i, r := range records {
-					magnitude[i] = ssql.GetOr(r, magnitudeField, 0.0)
-					phase[i] = ssql.GetOr(r, phaseField, 0.0)
+				if magnitude, phase, err = ssql.SpectrumBins(records, magnitudeField, phaseField); err != nil {
+					return err
 				}
 			}
 
