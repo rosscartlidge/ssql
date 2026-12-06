@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -22,46 +21,6 @@ import (
 	"testing"
 	"time"
 )
-
-// The service answers the LAN and the tailnet, nothing else, and nothing
-// Tailscale Funnel forwards (Ross, 2026-11-16: no Funnel yet).
-func TestPrivateOnly(t *testing.T) {
-	s := &server{lan: []*net.IPNet{mustCIDR("192.168.4.0/22")}}
-	h := s.privateOnly(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
-	cases := []struct {
-		addr   string
-		funnel bool
-		want   int
-	}{
-		{"127.0.0.1:5000", false, 200},
-		{"[::1]:5000", false, 200},
-		{"192.168.4.20:5000", false, 200},
-		{"192.168.7.254:5000", false, 200}, // the -lan /22's last host
-		{"192.168.8.1:5000", false, 403},   // past it: another network
-		{"10.131.56.7:5000", false, 403},   // private, but not named by -lan (a café's)
-		{"172.16.0.9:5000", false, 403},
-		{"[fe80::1]:5000", false, 403}, // link-local: any network's
-		{"100.106.137.79:5000", false, 200},
-		{"[fd7a:115c:a1e0::1]:5000", false, 200},
-		{"8.8.8.8:5000", false, 403},
-		{"100.128.0.1:5000", false, 403}, // just past Tailscale's 100.64/10
-		{"[2001:db8::1]:5000", false, 403},
-		{"127.0.0.1:5000", true, 403}, // Funnel arrives over loopback
-		{"garbage", false, 403},
-	}
-	for _, c := range cases {
-		r := newRequest("GET", "/", nil)
-		r.RemoteAddr = c.addr
-		if c.funnel {
-			r.Header.Set("Tailscale-Funnel-Request", "?1")
-		}
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		if w.Code != c.want {
-			t.Errorf("%s funnel=%v: %d, want %d", c.addr, c.funnel, w.Code, c.want)
-		}
-	}
-}
 
 // Another web site cannot use the FAQ through a visitor's browser (DFC169
 // §12.16): a public Host is DNS rebinding, refused; a POST that is not
@@ -83,7 +42,7 @@ func TestSameSite(t *testing.T) {
 		"DERRA.local.":                 200,
 	} {
 		r := newRequest("GET", "/", nil)
-		r.RemoteAddr, r.Host = "192.168.4.20:5555", host
+		r.Host = host
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		if w.Code != want {
@@ -99,7 +58,6 @@ func TestSameSite(t *testing.T) {
 	} {
 		for _, path := range []string{"/api/ask", "/api/vote"} {
 			r := newRequest("POST", path, strings.NewReader(`{"question":"hi"}`))
-			r.RemoteAddr = "192.168.4.20:5555"
 			r.Header.Set("Content-Type", ct)
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, r)
@@ -208,15 +166,18 @@ func testServer(t *testing.T, replies ...string) (*server, string) {
 	logPath := filepath.Join(t.TempDir(), "q.jsonl")
 	s := newServer(f, llm, logPath)
 	s.tmp = t.TempDir()
-	s.lan = []*net.IPNet{mustCIDR("192.168.4.0/22")}
 	return s, logPath
 }
 
-// newRequest is a request as the page sends it: to a Host the server
-// trusts, and a POST as JSON (sameSite refuses anything else).
+// newRequest is a request as the page sends it through Funnel: from
+// tailscaled on loopback, with the visitor's address forwarded, to a Host
+// the server trusts, and a POST as JSON (sameSite refuses anything else).
 func newRequest(method, target string, body io.Reader) *http.Request {
 	r := httptest.NewRequest(method, target, body)
-	r.Host = "derra:8484"
+	r.RemoteAddr = "127.0.0.1:40000"
+	r.Header.Set("Tailscale-Funnel-Request", "?1")
+	r.Header.Set("X-Forwarded-For", "203.0.113.20")
+	r.Host = "derra.tail3f2e6c.ts.net:8443"
 	if method == http.MethodPost {
 		r.Header.Set("Content-Type", "application/json")
 	}
@@ -226,7 +187,6 @@ func newRequest(method, target string, body io.Reader) *http.Request {
 func post(t *testing.T, h http.Handler, body any) (*httptest.ResponseRecorder, askResponse) {
 	b, _ := json.Marshal(body)
 	r := newRequest("POST", "/api/ask", bytes.NewReader(b))
-	r.RemoteAddr = "192.168.4.20:5555"
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	var resp askResponse
@@ -279,7 +239,7 @@ func TestAskVerifiedWithPlaygroundLink(t *testing.T) {
 	if !strings.Contains(string(log), "how many engineers?") || !strings.Contains(string(log), `"status":"verified"`) {
 		t.Errorf("log line: %s", log)
 	}
-	if strings.Contains(string(log), "192.168") {
+	if strings.Contains(string(log), "203.0.113") {
 		t.Errorf("the log kept the address: %s", log)
 	}
 }
@@ -910,7 +870,6 @@ func TestVote(t *testing.T) {
 	vote := func(id, v string) int {
 		b, _ := json.Marshal(voteRequest{ID: id, Vote: v})
 		r := newRequest("POST", "/api/vote", bytes.NewReader(b))
-		r.RemoteAddr = "192.168.4.20:5555"
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		return w.Code
@@ -930,7 +889,7 @@ func TestVote(t *testing.T) {
 	if err := json.Unmarshal([]byte(lines[2]), &vl); err != nil || vl.ID != resp.ID || vl.Vote != "up" || vl.Question != "how many employees?" {
 		t.Errorf("vote line %q: %+v %v", lines[2], vl, err)
 	}
-	if strings.Contains(string(log), "192.168") {
+	if strings.Contains(string(log), "203.0.113") {
 		t.Errorf("the log kept the address: %s", log)
 	}
 	if c := vote("0123456789abcdef", "up"); c != 404 {
@@ -1000,7 +959,6 @@ func TestRunAcceptsAnEarlyStop(t *testing.T) {
 func postScript(t *testing.T, h http.Handler, format string, body any) *httptest.ResponseRecorder {
 	b, _ := json.Marshal(body)
 	r := newRequest("POST", "/api/ask?format="+format, bytes.NewReader(b))
-	r.RemoteAddr = "192.168.4.20:5555"
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	return w

@@ -24,10 +24,10 @@ import (
 //	                      top_p, seed) and keep_alive
 //	POST /api/embeddings  the embedding model (docsearch); model, prompt
 //
-// It is a separate process under another user. The public service's user
-// may connect to it but not to Ollama (the nftables rule that
-// install-public.sh loads), so code that escapes the jail and runs as that
-// user gets these two calls and nothing else.
+// It is a separate process under another user, on the host. The public
+// FAQ's container has no network card; its one way out is the LXD proxy
+// to this filter (DFC174, install.sh), so code that escapes the jail and
+// the container's user gets these two calls and nothing else.
 type ollamaFilter struct {
 	upstream *url.URL
 	chat     []string // chat models

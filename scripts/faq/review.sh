@@ -1,15 +1,17 @@
 #!/bin/bash
-# Read what the FAQ was asked and what it answered: both instances' logs,
-# merged by time, one block per question (DFC169).
+# Read what the FAQ was asked and what it answered: the public FAQ's log
+# (DFC169, DFC174), one block per question.
 #
 #   scripts/faq/review.sh                  # everything, newest last, in less
 #   scripts/faq/review.sh -since today     # today (UTC); also YYYY-MM-DD, 6h, 3d
-#   scripts/faq/review.sh -public -n 10    # the public instance's last 10
+#   scripts/faq/review.sh -n 10            # the last 10
 #   scripts/faq/review.sh -status unverified -grep join
-#   scripts/faq/review.sh -f               # follow both logs as questions arrive
+#   scripts/faq/review.sh -f               # follow the log as questions arrive
 #   scripts/faq/review.sh -vote down       # the answers visitors marked 👎
+#   scripts/faq/review.sh -old             # the retired instances' logs too
 #
-#   -lan | -public      one instance only (default: both)
+#   -old                also the retired instances (before 2026-12-06): the
+#                       LAN one ("lan") and the public one on the host ("host")
 #   -since WHEN         questions at or after WHEN
 #   -status REGEX       statuses matching REGEX (verified, unverified, illustration, ...)
 #   -grep REGEX         questions, pipelines or replies matching REGEX (case-insensitive)
@@ -24,19 +26,20 @@
 # A vote is a line of its own ({time, id, vote, question}) naming the
 # answer's id; it is shown on the answer, and as it arrives with -f.
 #
-# The public log is the ssql-faq user's; it is read directly when you are in
-# the ssql-faq group, through sg when the group is newer than your login,
-# else through sudo.
+# The log is on the host, in the directory install.sh mounts into the
+# container, and yours. It holds visitors' text: read it through this
+# script, which strips terminal escapes, never with cat.
 set -euo pipefail
 
-LAN_LOG=${XDG_STATE_HOME:-$HOME/.local/state}/ssql-faq/questions.jsonl
-PUBLIC_LOG=/var/lib/ssql-faq/.local/state/ssql-faq/questions.jsonl
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}
+LOG=$STATE/ssql-faq-public/questions.jsonl
+LAN_LOG=$STATE/ssql-faq/questions.jsonl                       # retired 2026-12-06
+HOST_LOG=$STATE/ssql-faq-public/host-instance/questions.jsonl # retired 2026-12-06 (install.sh retire-host copied it)
 
-which=both since="" status="" grep="" vote="" n="" brief=false follow=false
+old=false since="" status="" grep="" vote="" n="" brief=false follow=false
 while [ $# -gt 0 ]; do
 	case $1 in
-	-lan) which=lan ;;
-	-public) which=public ;;
+	-old) old=true ;;
 	-since) since=${2:?-since needs a value}; shift ;;
 	-status) status=${2:?-status needs a value}; shift ;;
 	-grep) grep=${2:?-grep needs a value}; shift ;;
@@ -44,7 +47,7 @@ while [ $# -gt 0 ]; do
 	-n) n=${2:?-n needs a number}; shift ;;
 	-brief) brief=true ;;
 	-f) follow=true ;;
-	-h | -help | --help) sed -n '2,26p' "$0"; exit 0 ;;
+	-h | -help | --help) sed -n '2,27p' "$0"; exit 0 ;;
 	*) echo "review.sh: unknown argument $1 (try -help)" >&2; exit 2 ;;
 	esac
 	shift
@@ -62,27 +65,15 @@ yesterday) cutoff=$(date -u -d yesterday +%FT00:00:00Z) ;;
 *) cutoff=$(date -u -d "$since" +%FT%TZ) || { echo "review.sh: -since: cannot read $since" >&2; exit 2; } ;;
 esac
 
-# readpub CMD...: run CMD on the public log with whatever access works.
-readpub() {
-	if [ -x "$(dirname "$PUBLIC_LOG")" ]; then
-		"$@"
-	elif getent group ssql-faq | cut -d: -f4 | tr ',' '\n' | grep -qx "$(id -un)"; then
-		sg ssql-faq -c "$(printf '%q ' "$@")"
-	else
-		sudo -u ssql-faq "$@"
-	fi
-}
-
-# cat_logs: every line of the chosen logs, the rotated generation first,
+# cat_logs: every line of the chosen logs, each rotated generation first,
 # each marked with where it came from.
 cat_logs() {
-	if [ "$which" != public ]; then
+	local f
+	if $old; then
 		for f in "$LAN_LOG.1" "$LAN_LOG"; do [ -r "$f" ] && jq -c '. + {src: "lan"}' "$f"; done
+		for f in "$HOST_LOG.1" "$HOST_LOG"; do [ -r "$f" ] && jq -c '. + {src: "host"}' "$f"; done
 	fi
-	if [ "$which" != lan ]; then
-		readpub sh -c 'for f in "$1.1" "$1"; do [ -r "$f" ] && cat "$f"; done; true' sh "$PUBLIC_LOG" |
-			jq -c '. + {src: "public"}'
-	fi
+	for f in "$LOG.1" "$LOG"; do [ -r "$f" ] && jq -c '. + {src: "public"}' "$f"; done
 	true
 }
 
@@ -118,11 +109,8 @@ args=(--arg cutoff "$cutoff" --arg status "$status" --arg grep "$grep" --arg vot
 	--arg B "$B" --arg D "$D" --arg R "$R" --arg G "$G" --arg Y "$Y" --arg X "$X")
 
 if $follow; then
-	{
-		[ "$which" = public ] || tail -n0 -F "$LAN_LOG" 2>/dev/null | jq --unbuffered -c '. + {src: "lan"}' &
-		[ "$which" = lan ] || readpub tail -n0 -F "$PUBLIC_LOG" 2>/dev/null | jq --unbuffered -c '. + {src: "public"}' &
-		wait
-	} | jq --unbuffered -r "${args[@]}" "$DEFS
+	tail -n0 -F "$LOG" 2>/dev/null | jq --unbuffered -c '. + {src: "public"}' |
+		jq --unbuffered -r "${args[@]}" "$DEFS
 		if has(\"vote\") then
 			select(\$vote == \"\" or \$vote == \"any\" or .vote == \$vote)
 			| \"\(\$B)── \(.time | sub(\"T\"; \" \") | sub(\"Z\"; \"\")) \(.src)  \(if .vote == \"up\" then \"👍\" else \"👎\" end)\(\$R) on: \(.question | clean)\n\"

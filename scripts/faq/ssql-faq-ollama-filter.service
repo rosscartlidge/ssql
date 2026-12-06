@@ -1,10 +1,11 @@
 # The Ollama filter (DFC171 §5): the only way from the public FAQ to
 # Ollama. It passes a chat with the FAQ's model and docsearch's embeddings
 # and refuses the rest of Ollama's API (pull, create, delete, other models,
-# larger contexts). A system unit under a dynamic user, so the ssql-faq
-# user, which ssql-faq-public.nft confines to this port, cannot stop or
-# replace it. Installed by scripts/faq/install-public.sh; -models must be
-# the public unit's (TestFilterUnitPassesThePublicModels).
+# larger contexts). A system unit under a dynamic user, on the host: the
+# public FAQ's container has no network card, and its LXD proxy "ollama"
+# leads here and nowhere else (DFC174). Installed, as root, by
+# `sudo scripts/faq/install.sh filter`; -models must be the public unit's
+# (TestFilterUnitPassesThePublicModels).
 
 [Unit]
 Description=ssql FAQ: the Ollama calls the public instance may make

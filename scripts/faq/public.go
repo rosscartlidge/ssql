@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"net"
 	"net/http"
@@ -9,16 +8,16 @@ import (
 	"time"
 )
 
-// Public mode (DFC169 §11.4). Ross, 2026-11-22: open the FAQ through
-// Tailscale Funnel, but safely. A public instance is a second server,
-// started with -public on a loopback address, and the only thing Funnel
-// points at; the LAN and tailnet instance keeps privateOnly unchanged.
+// The public FAQ (DFC169 §11.4). Ross, 2026-11-22: open the FAQ through
+// Tailscale Funnel, but safely; 2026-12-06: public only, in an LXD
+// container (DFC174). It listens on a loopback address, the only thing
+// Funnel (through the container's proxy device) points at.
 //
 // Loopback matters: tailscaled's Funnel proxy sets X-Forwarded-For to the
 // public client's address and Tailscale-Funnel-Request to ?1, overwriting
 // whatever the client sent (ipn/ipnlocal/serve.go: addProxyForwardedHeaders,
 // addTailscaleIdentityHeaders). Those headers can be trusted only when
-// nothing but tailscaled (and this machine) can connect, so -public refuses
+// nothing but tailscaled (and this machine) can connect, so -serve refuses
 // any listen address that is not loopback.
 
 // publicOnly answers loopback connections only: tailscaled's proxy and
@@ -48,7 +47,7 @@ func loopbackListen(addr string) error {
 	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
 		return nil
 	}
-	return fmt.Errorf("-public needs a loopback -listen address such as 127.0.0.1:8485, not %q: the forwarded client address is trustworthy only when tailscaled is the only one who can connect", addr)
+	return fmt.Errorf("-serve needs a loopback -listen address such as 127.0.0.1:8485, not %q: the forwarded client address is trustworthy only when tailscaled is the only one who can connect", addr)
 }
 
 // clientKey is who a question is counted against: the address Funnel
@@ -135,19 +134,4 @@ func (l *limiter) recent(key string, now time.Time) []time.Time {
 		i++
 	}
 	return ts[i:]
-}
-
-// The page's footer, as each mode says it.
-var (
-	lanFooter    = []byte("Runs on a laptop on this network.")
-	publicFooter = []byte("This is a public FAQ, run on one person's laptop with a local model, so it may be slow or away, and each visitor can ask a limited number of questions an hour. Don't paste anything confidential.")
-)
-
-// publicPage is the page with the public footer; it fails loudly if the
-// page no longer carries the text it replaces.
-func publicPage(page []byte) ([]byte, error) {
-	if !bytes.Contains(page, lanFooter) {
-		return nil, fmt.Errorf("page.html no longer says %q; update publicPage", lanFooter)
-	}
-	return bytes.Replace(page, lanFooter, publicFooter, 1), nil
 }

@@ -2,7 +2,7 @@
 
 Reference: DFC068
 Created: 2026-03-21
-Last modified: 2026-12-02
+Last modified: 2026-12-06
 
 [Back to Index](./README.md)
 
@@ -65,10 +65,12 @@ TestSchemaOpsShadowSchemaMode) hold what is fixed.
   `IS NULL OR = ''`.
 - [ ] Typed: a group whose text values are ALL blank gives `""` where exec
   gives no value (a plain string field cannot be absent; DFC124 §3).
-- [ ] The FAQ service (DFC169 §11) answers the LAN and the tailnet only and
-  refuses Funnel traffic. Going public (Funnel or a Cloudflare tunnel)
-  needs per-address rate limits, a daily cost ceiling, a decision on abuse,
-  and the offline fallback of §7 (BM25 search in the browser).
+- [x] The FAQ service (DFC169 §11) answered the LAN and the tailnet only.
+  Public through Funnel since 2026-11-22 (DFC169 §12: per-address and daily
+  limits); public only, in an LXD container, since 2026-12-06 (DFC174).
+- [ ] FAQ: rebuild the container's base image monthly (userland,
+  bubblewrap): `scripts/faq/install.sh base && install.sh install &&
+  install.sh probe` (DFC174 §6). Last built 2026-12-06.
 - [ ] `scripts/docsearch.sh` splits a file at a `#` comment inside a fenced
   code block as if it were a heading, so the prose after a bash block is
   filed under the comment ("The sensor reading in force when each alarm
@@ -76,9 +78,9 @@ TestSchemaOpsShadowSchemaMode) hold what is fixed.
   their own, 2026-11-21, DFC169 §11.3). The FAQ's retrieval and every
   docsearch user see the wrong sections. Skip fenced blocks when chunking.
 - [ ] FAQ security review leftovers (DFC169 §12.16, 2026-11-25). (The
-  public service user's network reach is closed: an nftables rule keyed
-  on its uid lets it reach only the Ollama filter, DFC169 §12.17; it takes
-  effect at Ross's next `install-public.sh install`.) A `#s=`
+  public service's network reach is closed: since 2026-12-06 it runs in an
+  LXD container with no network card, whose one way out is the Ollama
+  filter, DFC174.) A `#s=`
   share link inflates without a cap (a crafted one hangs the tab; cap it
   as the playground caps `#w=`). A visitor's files are written before the
   queue and rate-limit checks. The heatmap and spectrogram hover escaping

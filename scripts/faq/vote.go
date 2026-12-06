@@ -78,7 +78,6 @@ type voteLine struct {
 	ID       string `json:"id"`
 	Vote     string `json:"vote"`
 	Question string `json:"question"`
-	Public   bool   `json:"public,omitempty"`
 }
 
 func (s *server) vote(w http.ResponseWriter, r *http.Request) {
@@ -100,6 +99,6 @@ func (s *server) vote(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, why)
 		return
 	}
-	s.appendLog(voteLine{Time: time.Now().UTC().Format(time.RFC3339), ID: req.ID, Vote: req.Vote, Question: q, Public: s.public})
+	s.appendLog(voteLine{Time: time.Now().UTC().Format(time.RFC3339), ID: req.ID, Vote: req.Vote, Question: q})
 	writeJSON(w, http.StatusOK, map[string]string{"vote": req.Vote})
 }

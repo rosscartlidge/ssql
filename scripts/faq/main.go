@@ -35,17 +35,13 @@ func main() {
 	verbose := flag.Bool("v", false, "show each case and retry")
 	review := flag.Bool("review", true, "show the model a pipeline's output and the question once more, to fix its shape")
 	goldens := flag.Bool("goldens", false, "with -eval: run and print every golden, with no model")
-	serve := flag.Bool("serve", false, "serve the FAQ page to the local network and the tailnet")
-	listen := flag.String("listen", ":8484", "with -serve: the address (tailscale:PORT binds the tailnet address only)")
-	var lan cidrList
-	flag.Var(&lan, "lan", "with -serve: a local network to answer besides loopback and the tailnet, such as 192.168.4.0/22 (repeatable; none by default, so a café's network is refused)")
+	serve := flag.Bool("serve", false, "serve the public FAQ, for Tailscale Funnel to point at (DFC174: in its LXD container, through scripts/faq/install.sh)")
+	listen := flag.String("listen", "127.0.0.1:8485", "with -serve: the loopback address (Funnel's forwarded client address is trusted only there)")
 	jail := flag.String("jail", "auto", "run pipelines in the bubblewrap jail: on, off, or auto (on when available; -serve requires it)")
 	logFile := flag.String("log", defaultLog(), "with -serve: where questions are kept, without addresses ('' keeps nothing)")
-	logShared := flag.Bool("log-shared", false, "with -serve: make the log and its directory readable by the service's group (the public instance's, so its owner can read it without sudo)")
 	logMax := flag.Int64("log-max", 64<<20, "with -serve: past this many bytes the log moves to LOG.1, keeping one old generation")
-	public := flag.Bool("public", false, "with -serve: the public instance Tailscale Funnel points at (loopback -listen only, limits per visitor and per day)")
-	perHour := flag.Int("per-hour", 10, "with -public: questions one visitor may ask an hour")
-	perDay := flag.Int("per-day", 200, "with -public: questions answered in total per UTC day")
+	perHour := flag.Int("per-hour", 10, "with -serve: questions one visitor may ask an hour")
+	perDay := flag.Int("per-day", 200, "with -serve: questions answered in total per UTC day")
 	repoFlag := flag.String("repo", "", "the ssql docs tree (default: the git checkout this runs in)")
 	search := flag.String("docsearch", "", "the docsearch command (default: REPO/scripts/docsearch.sh)")
 	filterAddr := flag.String("ollama-filter", "", "serve only the Ollama calls the FAQ makes, for -models and -embed-model, on this loopback address, forwarding to -host (the public instance's way to Ollama, DFC171 §5)")
@@ -70,9 +66,6 @@ func main() {
 		fail(srv.ListenAndServe())
 	}
 
-	if *public && !*serve {
-		fail(fmt.Errorf("-public is a mode of -serve"))
-	}
 	repo := *repoFlag
 	var err error
 	if repo == "" {
@@ -117,17 +110,12 @@ func main() {
 
 	switch {
 	case *serve:
-		addr, err := listenAddr(*listen)
-		if err != nil {
+		addr := *listen
+		if err := loopbackListen(addr); err != nil {
 			fail(err)
 		}
-		if *public {
-			if err := loopbackListen(addr); err != nil {
-				fail(err)
-			}
-		}
 		if *logFile != "" {
-			if err := shareLog(*logFile, *logShared); err != nil {
+			if err := os.MkdirAll(filepath.Dir(*logFile), 0o700); err != nil {
 				fail(err)
 			}
 		}
@@ -136,20 +124,8 @@ func main() {
 		}
 		s := newServer(f, llms[0], *logFile)
 		s.logMax = *logMax
-		s.lan = lan
-		if *logShared {
-			s.logPerm = 0o640
-		}
-		reach := "loopback and tailnet only"
-		if len(lan) > 0 {
-			reach = "loopback, tailnet and " + lan.String()
-		}
-		if *public {
-			if err := s.makePublic(*perHour, *perDay); err != nil {
-				fail(err)
-			}
-			reach = fmt.Sprintf("PUBLIC via Funnel; %d questions per visitor an hour, %d a day", *perHour, *perDay)
-		}
+		s.setLimits(*perHour, *perDay)
+		reach := fmt.Sprintf("PUBLIC via Funnel; %d questions per visitor an hour, %d a day", *perHour, *perDay)
 		if *playgroundFlag != playground {
 			if err := s.setPlayground(*playgroundFlag); err != nil {
 				fail(err)

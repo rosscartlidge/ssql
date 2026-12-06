@@ -2,13 +2,18 @@
 
 Reference: DFC171
 Created: 2026-11-25
-Last modified: 2026-11-26
+Last modified: 2026-12-06
 
 [Back to Index](./README.md)
 
 Ross asked (2026-11-25), after the security review of DFC169 §12.16:
 would running the public FAQ instance in a container be useful? Would it
 make its security simpler and safer, and how hard would it be?
+
+*Built 2026-12-06, with the LAN instance retired:
+[DFC174](./dfc174_faq_public_only_container.md). The container is
+`ssql-faq`, and the log's host directory is
+`~/.local/state/ssql-faq-public`, not §4's `/var/lib/ssql-faq/state`.*
 
 **In short:**
 

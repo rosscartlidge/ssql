@@ -2,7 +2,7 @@
 
 Reference: DFC169
 Created: 2026-11-15
-Last modified: 2026-12-02
+Last modified: 2026-12-06
 
 [Back to Index](./README.md)
 
@@ -1838,3 +1838,14 @@ The model's trouble on those files is the key and `-as` order, not the
 refusal. Unverified is better than the "verified" wrong answers of
 §12.30. The eval scored 44/47 (94%), and its three misses are older
 cases that have no join.
+
+### 12.33 Public only, in a container (2026-12-06)
+
+Ross retired the LAN and tailnet instance and moved the public one into
+an LXD container with no network card, as he had done for the Jactl FAQ.
+[DFC174](./dfc174_faq_public_only_container.md) is the design and the
+results. The code lost its second mode: `privateOnly`, `-lan`,
+`tailscale:PORT`, `-public` and `-log-shared` are gone, and `-serve` is
+the public mode. `scripts/faq/install.sh` replaces `install-public.sh`,
+and `review.sh` reads the container's log (`-old` for the retired ones).
+Sections 11 and 12 above describe the instances as they were.

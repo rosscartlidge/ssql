@@ -135,7 +135,7 @@ footer { color: var(--muted); font-size: 0.82rem; margin-top: 36px; }
     <pre id="curlfiles"></pre>
   </details>
 
-  <footer>Runs on a laptop on this network. Questions, their answers and your 👍/👎 are kept, without your address, to improve the FAQ; pasted data is not kept.
+  <footer>This is a public FAQ, run on one person's laptop with a local model, so it may be slow or away, and each visitor can ask a limited number of questions an hour. Don't paste anything confidential. Questions, their answers and your 👍/👎 are kept, without your address, to improve the FAQ; pasted data is not kept.
     A model can still be wrong: a <em>verified</em> answer ran, but check that it answers what you asked.</footer>
 </main>
 <script>
@@ -631,7 +631,7 @@ function fromLink() {
   ask();
 }
 
-// The terminal hints name this page's own address, LAN or public.
+// The terminal hints name this page's own address.
 const askURL = location.origin + location.pathname.replace(/[^/]*$/, '') + 'api/ask?format=sh';
 document.getElementById('curlhint').textContent =
   "curl -s --fail-with-body --json '{\"question\":\"how many employees are in each department?\"}' \\\n  '" + askURL + "' > answer.sh";

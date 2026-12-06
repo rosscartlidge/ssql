@@ -96,40 +96,53 @@ func TestOllamaThroughTheFilter(t *testing.T) {
 }
 
 // TestFilterUnitPassesThePublicModels: the filter's unit passes the models
-// the public unit asks for, over the address and with the context the
-// public unit's FAQ uses, or every question would be refused.
+// the public unit asks for, with the context the public unit's FAQ uses,
+// and install.sh wires the two together: its proxy "ollama" listens where
+// the public unit's OLLAMA_HOST points, and leads to the filter's port; its
+// proxy "web" reaches the public unit's -listen. Any of them apart, and
+// every question would be refused or never arrive (DFC174).
 func TestFilterUnitPassesThePublicModels(t *testing.T) {
-	flagOf := func(file, name string) string {
+	read := func(file string) []byte {
 		b, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
-		// The unit's settings, not its comments.
-		b = regexp.MustCompile(`(?m)^#.*$`).ReplaceAll(b, nil)
-		m := regexp.MustCompile(`(?:^|[\s=])` + regexp.QuoteMeta(name) + `[ =](\S+)`).FindSubmatch(b)
+		// The settings, not the comments.
+		return regexp.MustCompile(`(?m)^\s*#.*$`).ReplaceAll(b, nil)
+	}
+	flagOf := func(file, name string) string {
+		m := regexp.MustCompile(`(?:^|[\s=])` + regexp.QuoteMeta(name) + `[ =](\S+)`).FindSubmatch(read(file))
 		if m == nil {
 			return ""
 		}
 		return string(m[1])
 	}
-	public, filter := "ssql-faq-public.service", "ssql-faq-ollama-filter.service"
+	public, filter, install := "ssql-faq-public.service", "ssql-faq-ollama-filter.service", "install.sh"
 	if p, f := flagOf(public, "-models"), flagOf(filter, "-models"); p == "" || p != f {
 		t.Errorf("the public unit asks for -models %q, the filter passes %q", p, f)
 	}
 	if p, f := flagOf(public, "-ctx"), flagOf(filter, "-ctx"); p != f {
 		t.Errorf("the public unit's -ctx %q, the filter's %q", p, f)
 	}
-	host := flagOf(public, "OLLAMA_HOST")
-	addr := flagOf(filter, "-ollama-filter")
-	if addr == "" || host != "http://"+addr {
-		t.Errorf("the public unit's OLLAMA_HOST %q is not the filter's address %q", host, addr)
+	script := string(read(install))
+	shVar := func(name string) string {
+		m := regexp.MustCompile(`(?m)^` + name + `=(\S+)`).FindStringSubmatch(script)
+		if m == nil {
+			t.Fatalf("install.sh sets no %s", name)
+		}
+		return m[1]
 	}
-	nft, err := os.ReadFile("ssql-faq-public.nft")
-	if err != nil {
-		t.Fatal(err)
+	_, filterPort, _ := net.SplitHostPort(flagOf(filter, "-ollama-filter"))
+	if fp := shVar("FILTER_PORT"); filterPort == "" || fp != filterPort {
+		t.Errorf("install.sh's FILTER_PORT %s is not the filter's port %q", fp, filterPort)
 	}
-	_, port, _ := net.SplitHostPort(addr)
-	if !strings.Contains(string(nft), "tcp dport "+port+" accept") {
-		t.Errorf("ssql-faq-public.nft does not let the service reach the filter's port %s", port)
+	if !strings.Contains(script, "ollama proxy bind=instance listen=tcp:127.0.0.1:11434 connect=tcp:127.0.0.1:$FILTER_PORT") {
+		t.Error("install.sh's proxy \"ollama\" no longer leads from the container's 127.0.0.1:11434 to $FILTER_PORT")
+	}
+	if host := flagOf(public, "OLLAMA_HOST"); host != "http://127.0.0.1:11434" {
+		t.Errorf("the public unit's OLLAMA_HOST %q is not the proxy's 127.0.0.1:11434", host)
+	}
+	if l, wp := flagOf(public, "-listen"), shVar("WEB_PORT"); l != "127.0.0.1:"+wp {
+		t.Errorf("the public unit listens on %q, install.sh's proxy \"web\" connects to 127.0.0.1:%s", l, wp)
 	}
 }

@@ -22,13 +22,11 @@ import (
 	"unicode"
 )
 
-// The FAQ service (DFC169 phase 2). Ross, 2026-11-16: the local network and
-// the tailnet only, no Tailscale Funnel yet. So the service answers only
-// clients whose address is private (loopback, RFC 1918, Tailscale's ranges)
-// and refuses anything Funnel forwarded, which arrives over loopback but
-// carries Tailscale-Funnel-Request. Turning Funnel on would then fail
-// loudly instead of quietly publishing a laptop: going public is a code
-// change, made with the per-address rate limits a public service needs.
+// The FAQ service (DFC169 phase 2, made public in §11.4). Since 2026-12-06
+// it is public only (DFC174): one instance, on a loopback address in an
+// LXD container, which Tailscale Funnel points at. The LAN and tailnet
+// instance, its address allowlist and -lan are gone, so the safety work
+// goes into one path (public.go).
 
 //go:embed page.html
 var pageHTML []byte
@@ -46,15 +44,12 @@ type server struct {
 	waiting atomic.Int32  // questions queued or running
 	logPath string        // "" keeps nothing
 	logMax  int64         // past this size the log moves to .1 (0: no cap)
-	logPerm os.FileMode   // 0600, or 0640 with -log-shared
 	logMu   sync.Mutex
-	tmp     string       // where visitors' data.csv directories go
-	page    []byte       // the page as this mode says it
-	embed   string       // the playground the page frames to run a visitor's own files (DFC172)
-	public  bool         // -public: Funnel's instance (public.go)
-	limit   *limiter     // -public: questions per client and per day
-	votes   ballots      // the answers that can be voted on
-	lan     []*net.IPNet // -lan: the local networks privateOnly answers besides loopback and the tailnet
+	tmp     string   // where visitors' data.csv directories go
+	page    []byte   // the page, with the playground it frames
+	embed   string   // the playground the page frames to run a visitor's own files (DFC172)
+	limit   *limiter // questions per client and per day (nil: none, in tests)
+	votes   ballots  // the answers that can be voted on
 }
 
 type askRequest struct {
@@ -97,7 +92,6 @@ type logLine struct {
 	Failure     string  `json:"failure,omitempty"`
 	Reply       string  `json:"reply,omitempty"`   // the model's answer, so prose can be reviewed (2026-11-21)
 	Revised     bool    `json:"revised,omitempty"` // the review turn changed the pipeline
-	Public      bool    `json:"public,omitempty"`  // asked of the public instance
 	Corrections int     `json:"corrections"`
 	Seconds     float64 `json:"seconds"`
 	// What the question cost the model, over every call it took: the
@@ -113,18 +107,12 @@ type logLine struct {
 }
 
 func newServer(f *faq, llm ollama, logPath string) *server {
-	return &server{f: f, llm: llm, run: make(chan struct{}, 1), logPath: logPath, logMax: 64 << 20, logPerm: 0o600, tmp: os.TempDir(), page: pageHTML, embed: playground}
+	return &server{f: f, llm: llm, run: make(chan struct{}, 1), logPath: logPath, logMax: 64 << 20, tmp: os.TempDir(), page: pageHTML, embed: playground}
 }
 
-// makePublic turns s into the public instance: the public footer and the
-// limits per client and per day.
-func (s *server) makePublic(perHour, perDay int) error {
-	page, err := publicPage(pageHTML)
-	if err != nil {
-		return err
-	}
-	s.page, s.public, s.limit = page, true, newLimiter(perHour, perDay)
-	return nil
+// setLimits caps the questions per client an hour and in total per UTC day.
+func (s *server) setLimits(perHour, perDay int) {
+	s.limit = newLimiter(perHour, perDay)
 }
 
 // embedLine is the page's line naming the playground it frames.
@@ -133,7 +121,6 @@ var embedLine = []byte("const embedURL = playgroundURL;")
 // setPlayground makes the page frame another playground than the public
 // one, to run a visitor's own files: a local build, to try the playground
 // before it is deployed, or a test's. The CSP's frame-src follows it.
-// Call it after makePublic, which starts from the embedded page again.
 func (s *server) setPlayground(u string) error {
 	p, err := url.Parse(u)
 	if err != nil || (p.Scheme != "https" && p.Scheme != "http") || p.Host == "" || p.User != nil {
@@ -164,7 +151,7 @@ func (s *server) handler() http.Handler {
 		w.Write(s.page)
 	})
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
-		h := map[string]any{"model": s.llm.model, "busy": s.waiting.Load(), "logging": s.logPath != "", "public": s.public}
+		h := map[string]any{"model": s.llm.model, "busy": s.waiting.Load(), "logging": s.logPath != "", "public": true}
 		if s.limit != nil {
 			h["today"] = s.limit.today()
 		}
@@ -172,10 +159,7 @@ func (s *server) handler() http.Handler {
 	})
 	mux.HandleFunc("POST /api/ask", s.ask)
 	mux.HandleFunc("POST /api/vote", s.vote)
-	if s.public {
-		return publicOnly(s.embed, sameSite(mux))
-	}
-	return s.privateOnly(sameSite(mux))
+	return publicOnly(s.embed, sameSite(mux))
 }
 
 // securityHeaders: the page's own script and style, and one frame, the
@@ -184,43 +168,6 @@ func (s *server) handler() http.Handler {
 func securityHeaders(w http.ResponseWriter, embed string) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src "+origin(embed)+"; frame-ancestors 'none'")
-}
-
-// privateOnly answers loopback, the tailnet and the -lan networks, and
-// refuses everything else. Every private address was answered until
-// 2026-11-25, so on a café's network its other guests could use the FAQ
-// (DFC169 §12.16); the home network is now named (-lan 192.168.4.0/22).
-func (s *server) privateOnly(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Tailscale-Funnel-Request") != "" {
-			http.Error(w, "this FAQ is not public yet", http.StatusForbidden)
-			return
-		}
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		ip := net.ParseIP(host)
-		if err != nil || ip == nil || !allowedIP(ip, s.lan) {
-			http.Error(w, "this FAQ answers its own network and the tailnet only", http.StatusForbidden)
-			return
-		}
-		securityHeaders(w, s.embed)
-		next.ServeHTTP(w, r)
-	})
-}
-
-var tailnet4, tailnet6 = mustCIDR("100.64.0.0/10"), mustCIDR("fd7a:115c:a1e0::/48")
-
-// allowedIP: loopback, the Tailscale ranges (the CGNAT block Tailscale
-// assigns from, and its ULA prefix), and the -lan networks.
-func allowedIP(ip net.IP, lan []*net.IPNet) bool {
-	if ip.IsLoopback() || tailnet4.Contains(ip) || tailnet6.Contains(ip) {
-		return true
-	}
-	for _, n := range lan {
-		if n.Contains(ip) {
-			return true
-		}
-	}
-	return false
 }
 
 // sameSite refuses what another web site can make a visitor's browser
@@ -267,34 +214,6 @@ func trustedHost(hostport string) bool {
 		}
 	}
 	return false
-}
-
-// cidrList is a repeatable -lan flag.
-type cidrList []*net.IPNet
-
-func (c *cidrList) String() string {
-	var ss []string
-	for _, n := range *c {
-		ss = append(ss, n.String())
-	}
-	return strings.Join(ss, " ")
-}
-
-func (c *cidrList) Set(v string) error {
-	_, n, err := net.ParseCIDR(v)
-	if err != nil {
-		return fmt.Errorf("-lan takes a network such as 192.168.4.0/22: %v", err)
-	}
-	*c = append(*c, n)
-	return nil
-}
-
-func mustCIDR(s string) *net.IPNet {
-	_, n, err := net.ParseCIDR(s)
-	if err != nil {
-		panic(err)
-	}
-	return n
 }
 
 func (s *server) ask(w http.ResponseWriter, r *http.Request) {
@@ -536,7 +455,7 @@ func (s *server) record(req askRequest, v *visitor, a answer, resp askResponse) 
 			l.Attempts[i].Failure = v.redact(at.Failure, at.Pipeline)
 		}
 	}
-	l.FollowUp, l.Public = req.Previous != nil, s.public
+	l.FollowUp = req.Previous != nil
 	s.appendLog(l)
 }
 
@@ -551,17 +470,12 @@ func (s *server) appendLog(line any) {
 			fmt.Fprintln(os.Stderr, "faq: question log:", err)
 		}
 	}
-	f, err := os.OpenFile(s.logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, s.logPerm)
+	f, err := os.OpenFile(s.logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "faq: question log:", err)
 		return
 	}
 	defer f.Close()
-	// Chmod, not the create mode, so the service's umask (the public
-	// unit's is 0077) cannot take the group's read away.
-	if err := f.Chmod(s.logPerm); err != nil {
-		fmt.Fprintln(os.Stderr, "faq: question log:", err)
-	}
 	f.Write(append(b, '\n'))
 }
 
@@ -573,48 +487,6 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 
 func writeError(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
-}
-
-// listenAddr resolves `tailscale:PORT` to this machine's Tailscale address,
-// as `ssql serve -listen-http` does.
-func listenAddr(addr string) (string, error) {
-	host, port, err := net.SplitHostPort(addr)
-	if err != nil || host != "tailscale" {
-		return addr, err
-	}
-	ifs, err := net.InterfaceAddrs()
-	if err != nil {
-		return "", err
-	}
-	for _, a := range ifs {
-		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && tailnet4.Contains(n.IP) {
-			return net.JoinHostPort(n.IP.String(), port), nil
-		}
-	}
-	return "", fmt.Errorf("-listen %s: no Tailscale address on any interface (is tailscale up?)", addr)
-}
-
-// shareLog makes the log's directory, and sets the directory's and any
-// existing log's permissions: the group may read them with -log-shared,
-// no one but the owner without it. Chmod, so the umask has no say.
-func shareLog(path string, shared bool) error {
-	dirPerm, filePerm := os.FileMode(0o700), os.FileMode(0o600)
-	if shared {
-		dirPerm, filePerm = 0o750, 0o640
-	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, dirPerm); err != nil {
-		return err
-	}
-	if err := os.Chmod(dir, dirPerm); err != nil {
-		return err
-	}
-	for _, f := range []string{path, path + ".1"} {
-		if err := os.Chmod(f, filePerm); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-	}
-	return nil
 }
 
 // defaultLog is where questions are kept.

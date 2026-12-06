@@ -6,15 +6,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
 
 // The public instance answers loopback only (tailscaled's Funnel proxy and
-// this machine), and the LAN instance still refuses Funnel.
+// this machine): a LAN or tailnet address is refused.
 func TestPublicOnly(t *testing.T) {
 	h := publicOnly(playground, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
 	for _, c := range []struct {
@@ -23,7 +21,7 @@ func TestPublicOnly(t *testing.T) {
 	}{
 		{"127.0.0.1:5000", 200},
 		{"[::1]:5000", 200},
-		{"192.168.4.20:5000", 403}, // the LAN reaches the LAN instance, not this one
+		{"192.168.4.20:5000", 403},
 		{"100.106.137.79:5000", 403},
 		{"8.8.8.8:5000", 403},
 		{"garbage", 403},
@@ -39,7 +37,7 @@ func TestPublicOnly(t *testing.T) {
 	}
 }
 
-// -public refuses an address anything but tailscaled could connect to:
+// -serve refuses an address anything but tailscaled could connect to:
 // there, a client could write its own X-Forwarded-For.
 func TestLoopbackListen(t *testing.T) {
 	for addr, ok := range map[string]bool{
@@ -62,9 +60,7 @@ func TestClientKey(t *testing.T) {
 	} {
 		r := newRequest("GET", "/", nil)
 		r.RemoteAddr = c.remote
-		if c.xff != "" {
-			r.Header.Set("X-Forwarded-For", c.xff)
-		}
+		r.Header.Set("X-Forwarded-For", c.xff)
 		if got := clientKey(r); got != c.want {
 			t.Errorf("%q from %s: %q, want %q", c.xff, c.remote, got, c.want)
 		}
@@ -141,9 +137,7 @@ func publicPost(t *testing.T, h http.Handler, xff, question string) *httptest.Re
 // and the page carries the public footer.
 func TestPublicInstance(t *testing.T) {
 	s, logPath := testServer(t, "UNSUPPORTED: no")
-	if err := s.makePublic(2, 100); err != nil {
-		t.Fatal(err)
-	}
+	s.setLimits(2, 100)
 	h := s.handler()
 	for i := range 2 {
 		if w := publicPost(t, h, "203.0.113.9", "read my pdf"); w.Code != 200 {
@@ -158,8 +152,8 @@ func TestPublicInstance(t *testing.T) {
 		t.Errorf("another visitor: %d", w.Code)
 	}
 	log, _ := os.ReadFile(logPath)
-	if n := strings.Count(string(log), `"public":true`); n != 3 {
-		t.Errorf("%d public log lines, want 3:\n%s", n, log)
+	if n := strings.Count(string(log), `"question":"read my pdf"`); n != 3 {
+		t.Errorf("%d log lines, want 3 (the refused one is not logged):\n%s", n, log)
 	}
 	if strings.Contains(string(log), "203.0.113") || strings.Contains(string(log), "198.51.100") {
 		t.Errorf("the log kept an address:\n%s", log)
@@ -168,7 +162,7 @@ func TestPublicInstance(t *testing.T) {
 	r.RemoteAddr = "127.0.0.1:40000"
 	pw := httptest.NewRecorder()
 	h.ServeHTTP(pw, r)
-	if !bytes.Contains(pw.Body.Bytes(), publicFooter) || bytes.Contains(pw.Body.Bytes(), lanFooter) {
+	if !bytes.Contains(pw.Body.Bytes(), []byte("This is a public FAQ")) || bytes.Contains(pw.Body.Bytes(), []byte("on this network")) {
 		t.Errorf("the public page does not say it is public")
 	}
 	// A LAN address cannot reach it, even with Funnel's headers.
@@ -180,16 +174,6 @@ func TestPublicInstance(t *testing.T) {
 	h.ServeHTTP(lw, lr)
 	if lw.Code != http.StatusForbidden {
 		t.Errorf("a LAN address on the public instance: %d", lw.Code)
-	}
-}
-
-// The LAN page still says the LAN footer, so publicPage has text to replace.
-func TestPublicPageReplacesTheFooter(t *testing.T) {
-	if _, err := publicPage(pageHTML); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := publicPage([]byte("<footer>something else</footer>")); err == nil {
-		t.Error("a page without the LAN footer was accepted")
 	}
 }
 
@@ -213,52 +197,12 @@ func TestLogRotates(t *testing.T) {
 	}
 }
 
-// -log-shared: the public instance's owner reads its log as a member of
-// the ssql-faq group, so the log is 0640 in a 0750 directory even under
-// the unit's UMask=0077, and an existing 0600 log is opened up at start.
-// Without it, both stay the owner's alone.
-func TestLogShared(t *testing.T) {
-	old := syscall.Umask(0o077)
-	defer syscall.Umask(old)
-	dir := filepath.Join(t.TempDir(), "state")
-	logPath := filepath.Join(dir, "q.jsonl")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(logPath+".1", []byte("{}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := shareLog(logPath, true); err != nil {
-		t.Fatal(err)
-	}
-	s, _ := testServer(t, "UNSUPPORTED: no")
-	s.logPath, s.logPerm = logPath, 0o640
-	if w, _ := post(t, s.handler(), askRequest{Question: "read my pdf"}); w.Code != 200 {
-		t.Fatal(w.Code)
-	}
-	for path, want := range map[string]os.FileMode{dir: 0o750, logPath: 0o640, logPath + ".1": 0o640} {
-		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != want {
-			t.Errorf("%s: %v %v, want %v", path, fi.Mode().Perm(), err, want)
-		}
-	}
-	if err := shareLog(logPath, false); err != nil {
-		t.Fatal(err)
-	}
-	for path, want := range map[string]os.FileMode{dir: 0o700, logPath: 0o600} {
-		if fi, _ := os.Stat(path); fi.Mode().Perm() != want {
-			t.Errorf("unshared %s: %v, want %v", path, fi.Mode().Perm(), want)
-		}
-	}
-}
-
 // TestQuotaRefusalScript: a terminal over its hourly limit gets 429 and a
 // script that says so when run (Ross, 2026-12-01: `curl -sf` left an empty
 // answer.sh that ran and said nothing).
 func TestQuotaRefusalScript(t *testing.T) {
 	s, _ := testServer(t, "UNSUPPORTED: no")
-	if err := s.makePublic(1, 100); err != nil {
-		t.Fatal(err)
-	}
+	s.setLimits(1, 100)
 	h := s.handler()
 	ask := func() *httptest.ResponseRecorder {
 		b, _ := json.Marshal(askRequest{Question: "read my pdf"})
