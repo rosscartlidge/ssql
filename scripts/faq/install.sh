@@ -134,7 +134,9 @@ asfaq() {
 	lxc exec "$CT" --user $FAQ_UID --group $FAQ_UID --cwd /home/faq --env XDG_RUNTIME_DIR=/run/user/$FAQ_UID --env HOME=/home/faq -- "$@"
 }
 
-install() {
+# install_ct, not install: a function hides the command of its name from
+# the whole script, and filter and retire-host use coreutils install.
+install_ct() {
 	say "install: $CT from $IMAGE (host 127.0.0.1:$HOST_WEB_PORT)"
 	[ -x "$STAGE/app/bin/ssql-faq" ] || die "run $0 stage first"
 	lxc image info "$IMAGE" >/dev/null 2>&1 || die "no image $IMAGE: run $0 base"
@@ -177,30 +179,30 @@ install() {
 probe() {
 	say "probe: $CT"
 	local fails=0
-	check() { # name, then a command that must succeed
+	must() { # name, then a command that must succeed
 		local name=$1
 		shift
 		if "$@" >/dev/null 2>&1; then echo "   ok    $name"; else echo "   FAIL  $name"; fails=$((fails + 1)); fi
 	}
 	refused() { ! asfaq timeout 5 bash -c "exec 3<>/dev/tcp/$1/$2"; }
-	check "no network card but lo" bash -c "[ \"\$(lxc exec $CT -- ls /sys/class/net)\" = lo ]"
-	check "nesting on (the jail needs it)" bash -c "[ \"\$(lxc config get $CT security.nesting)\" = true ]"
-	check "the filter answers a chat with $MODEL" bash -c "lxc exec $CT --user $FAQ_UID --group $FAQ_UID -- curl -sf -o /dev/null -d '{\"model\":\"$MODEL\",\"messages\":[],\"keep_alive\":\"30m\"}' http://127.0.0.1:11434/api/chat"
-	check "the filter refuses /api/pull" bash -c "[ \"\$(lxc exec $CT -- curl -s -o /dev/null -w '%{http_code}' -d '{\"model\":\"x\"}' http://127.0.0.1:11434/api/pull)\" = 403 ]"
-	check "the filter refuses another model" bash -c "[ \"\$(lxc exec $CT -- curl -s -o /dev/null -w '%{http_code}' -d '{\"model\":\"llama3\",\"messages\":[]}' http://127.0.0.1:11434/api/chat)\" = 403 ]"
-	check "no route to the LAN" refused 192.168.4.132 22
-	check "no route to the tailnet" refused 100.106.137.79 22
-	check "no route to the internet" refused 1.1.1.1 443
+	must "no network card but lo" bash -c "[ \"\$(lxc exec $CT -- ls /sys/class/net)\" = lo ]"
+	must "nesting on (the jail needs it)" bash -c "[ \"\$(lxc config get $CT security.nesting)\" = true ]"
+	must "the filter answers a chat with $MODEL" bash -c "lxc exec $CT --user $FAQ_UID --group $FAQ_UID -- curl -sf -o /dev/null -d '{\"model\":\"$MODEL\",\"messages\":[],\"keep_alive\":\"30m\"}' http://127.0.0.1:11434/api/chat"
+	must "the filter refuses /api/pull" bash -c "[ \"\$(lxc exec $CT -- curl -s -o /dev/null -w '%{http_code}' -d '{\"model\":\"x\"}' http://127.0.0.1:11434/api/pull)\" = 403 ]"
+	must "the filter refuses another model" bash -c "[ \"\$(lxc exec $CT -- curl -s -o /dev/null -w '%{http_code}' -d '{\"model\":\"llama3\",\"messages\":[]}' http://127.0.0.1:11434/api/chat)\" = 403 ]"
+	must "no route to the LAN" refused 192.168.4.132 22
+	must "no route to the tailnet" refused 100.106.137.79 22
+	must "no route to the internet" refused 1.1.1.1 443
 	for p in 11435 11436 8765 8484 8487 22; do
-		check "host loopback :$p unreachable" refused 127.0.0.1 $p
+		must "host loopback :$p unreachable" refused 127.0.0.1 $p
 	done
-	check "no home directory of Ross's" bash -c "! lxc exec $CT -- test -e /home/rossc"
-	check "the app tree is read-only to faq" bash -c "! asfaq touch $APP/bin/x"
-	check "a jailed pipeline runs on the sample data" bash -c "[ \"\$(curl -s -H 'Host: localhost' -H 'Content-Type: application/json' -d '{\"question\":\"how many employees are in each department?\"}' http://127.0.0.1:$HOST_WEB_PORT/api/ask | jq -r '.status + \" \" + .ran_on')\" = 'verified sample' ]"
-	check "the service refuses a tailnet address" bash -c "! curl -s --max-time 3 -o /dev/null http://100.106.137.79:$HOST_WEB_PORT/"
-	check "the log reached the host, readable by you" test -r "$STATE/questions.jsonl"
+	must "no home directory of Ross's" bash -c "! lxc exec $CT -- test -e /home/rossc"
+	must "the app tree is read-only to faq" bash -c "! asfaq touch $APP/bin/x"
+	must "a jailed pipeline runs on the sample data" bash -c "[ \"\$(curl -s -H 'Host: localhost' -H 'Content-Type: application/json' -d '{\"question\":\"how many employees are in each department?\"}' http://127.0.0.1:$HOST_WEB_PORT/api/ask | jq -r '.status + \" \" + .ran_on')\" = 'verified sample' ]"
+	must "the service refuses a tailnet address" bash -c "! curl -s --max-time 3 -o /dev/null http://100.106.137.79:$HOST_WEB_PORT/"
+	must "the log reached the host, readable by you" test -r "$STATE/questions.jsonl"
 	# systemd-resolved's stub (127.0.0.53%lo, .54) listens too: no NIC, nothing to resolve to.
-	check "nothing listens in the container but the FAQ and the proxy" bash -c "[ \"\$(lxc exec $CT -- ss -tlnH | awk '{print \$4}' | grep -v '^127\.0\.0\.5[34][:%]' | sort | tr '\n' ' ')\" = '127.0.0.1:11434 127.0.0.1:$WEB_PORT ' ]"
+	must "nothing listens in the container but the FAQ and the proxy" bash -c "[ \"\$(lxc exec $CT -- ss -tlnH | awk '{print \$4}' | grep -v '^127\.0\.0\.5[34][:%]' | sort | tr '\n' ' ')\" = '127.0.0.1:11434 127.0.0.1:$WEB_PORT ' ]"
 	[ "$fails" = 0 ] || die "$fails check(s) failed"
 }
 
@@ -371,7 +373,7 @@ case ${1:-} in
 stage) stage ;;
 filter) filter ;;
 base) base ;;
-install) install ;;
+install) install_ct ;;
 probe) probe ;;
 status) status ;;
 check) check "${2:-}" ;;

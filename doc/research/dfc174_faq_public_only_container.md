@@ -145,7 +145,25 @@ in depth.
 
 ## 5. Switching over
 
-*Filled in as it was done.*
+- **The first `sudo install.sh retire-host` did nothing.** install.sh
+  defined its container step as a shell function `install`, which hides
+  coreutils' `install` from the whole script; retire-host's `install -d`
+  ran the container install, as root, and it stopped at its first check
+  (no stage in root's home). Nothing had been changed yet: the host
+  instance kept serving. The function is `install_ct`, and
+  `TestInstallScriptShadowsNoCommand` fails on a function named like a
+  command on PATH.
+- **The second run** copied the host instance's log (183 KB) to
+  `host-instance/`, stopped the instance, removed its nftables rule and
+  unit, and removed the `ssql-faq` user, group and `/var/lib/ssql-faq`
+  (`userdel` kept the group because Ross was a member; `groupdel`
+  removed it). The container was installed on 127.0.0.1:8485 from the
+  stage of 2c4e7eac a minute later; Funnel, unchanged, reached it at once.
+- **Live checks:** all 20 probe checks, and `install.sh check` through
+  `https://derra.tail3f2e6c.ts.net:8443` (the page with HEAD's script,
+  health, the three refusals, a question as a script, a
+  `?q=&columns=` link in headless Chrome). `review.sh -old` reads the 307
+  questions of the two retired instances.
 
 ## 6. Left open
 

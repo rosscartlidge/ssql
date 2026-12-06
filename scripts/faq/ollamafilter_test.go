@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
@@ -144,5 +145,22 @@ func TestFilterUnitPassesThePublicModels(t *testing.T) {
 	}
 	if l, wp := flagOf(public, "-listen"), shVar("WEB_PORT"); l != "127.0.0.1:"+wp {
 		t.Errorf("the public unit listens on %q, install.sh's proxy \"web\" connects to 127.0.0.1:%s", l, wp)
+	}
+}
+
+// TestInstallScriptShadowsNoCommand: a shell function named like a command
+// hides it from the whole script. install.sh's container step was called
+// install, so retire-host's `install -d …` (coreutils) ran the container
+// install as root instead, and stopped at its first check (DFC174 §5).
+func TestInstallScriptShadowsNoCommand(t *testing.T) {
+	b, err := os.ReadFile("install.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`(?m)^\s*([A-Za-z_][A-Za-z0-9_-]*)\(\)`).FindAllSubmatch(b, -1) {
+		name := string(m[1])
+		if p, err := exec.LookPath(name); err == nil {
+			t.Errorf("install.sh defines a function %s(), which hides %s", name, p)
+		}
 	}
 }
