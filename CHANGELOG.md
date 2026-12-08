@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`from csv` and `from tsv` refuse ssql's own stream** (JSON Lines that
+  starts with a `_schema` line), in a run and in schema mode, and say to
+  leave the stage out: every ssql stage already reads the stage before
+  it. `… | ssql from csv` failed on a "bare \" in non-quoted-field" that
+  named nothing, and `… | ssql from tsv` read the JSON as rows of
+  mangled cells and exited 0.
+- **An input with no `_schema` line that is a `<( … )`** (a join's right
+  side, `union -file`, `merge`, the set operations, `traverse
+  -start-file`) is now told what is wrong: a stage inside it failed, or
+  it ends in a `to` stage such as `to jsonl`, which writes plain rows. The
+  advice `<(ssql from jsonl /dev/fd/63)` was meant for a headerless
+  `.jsonl` file, which keeps it.
+
+### Added
+
+- **Docs and playground:** `doc/cli-signal-processing.md` and a new
+  playground example put the original and the low-passed signal on one
+  chart (a join by `index`). The FAQ lists the question among its
+  examples.
+
 ## [4.148.6] - 2026-12-06
 
 ### Fixed

@@ -101,12 +101,13 @@ func TestLatestRelease(t *testing.T) {
 
 func TestDataFor(t *testing.T) {
 	cases := map[string]string{
-		"ssql from e.csv | ssql to table":                      "ssql from e.csv | ssql to jsonl",
-		"ssql from e.csv | ssql count":                         "ssql from e.csv | ssql count",
-		"ssql from e.csv | ssql to csv out.csv":                "ssql from e.csv | ssql to csv out.csv | ssql to jsonl",
-		"ssql from e.csv":                                      "ssql from e.csv | ssql to jsonl",
-		"ssql from e.csv | ssql to table -max-width 20":        "ssql from e.csv | ssql to jsonl",
-		"ssql from e.csv | ssql to table -time-format '%Y-%m'": "ssql from e.csv | ssql to csv -time-format '%Y-%m' | ssql from csv | ssql to jsonl",
+		"ssql from e.csv | ssql to table":                          "ssql from e.csv | ssql to jsonl",
+		"ssql from e.csv | ssql count":                             "ssql from e.csv | ssql count",
+		"ssql from e.csv | ssql to csv out.csv":                    "ssql from e.csv | ssql to csv out.csv | ssql to jsonl",
+		"ssql from e.csv | ssql to chart -x t -y a -output c.html": "ssql from e.csv | ssql to jsonl",
+		"ssql from e.csv":                                          "ssql from e.csv | ssql to jsonl",
+		"ssql from e.csv | ssql to table -max-width 20":            "ssql from e.csv | ssql to jsonl",
+		"ssql from e.csv | ssql to table -time-format '%Y-%m'":     "ssql from e.csv | ssql to csv -time-format '%Y-%m' | ssql from csv | ssql to jsonl",
 	}
 	for in, want := range cases {
 		if got := dataFor(in); got != want {

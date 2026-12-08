@@ -85,7 +85,7 @@ func RegisterUnion(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 					return err
 				}
 				if schema == nil {
-					return fmt.Errorf("file %s has no schema header — pipe through ssql first: <(ssql from jsonl %s)", file, file)
+					return noSchemaHeader("union: file", file)
 				}
 				extraSources = append(extraSources, recs)
 			}

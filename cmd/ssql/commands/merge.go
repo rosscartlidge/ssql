@@ -209,7 +209,7 @@ func RegisterMerge(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 					return err
 				}
 				if schema == nil {
-					return fmt.Errorf("file %s has no schema header — pipe through ssql first: <(ssql from jsonl %s)", file, file)
+					return noSchemaHeader("merge: file", file)
 				}
 				sources = append(sources, recs)
 			}

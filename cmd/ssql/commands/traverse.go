@@ -158,7 +158,7 @@ func RegisterTraverse(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 				// Bare .jsonl without a schema header must fail LOUDLY —
 				// a headerless file silently loses field information.
 				if startSchema == nil {
-					return fmt.Errorf("traverse: start file %s has no schema header — pipe through ssql first: -start-file <(ssql from jsonl %s)", f.startFile, f.startFile)
+					return noSchemaHeader("traverse: start file", f.startFile)
 				}
 			}
 			return execTraverse(ctx, edges.Records, edges.Schema, startRecs, startSchema, f)

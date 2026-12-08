@@ -184,3 +184,19 @@ func auxTypeString(v any) string {
 		return "string"
 	}
 }
+
+// noSchemaHeader is the error for an auxiliary input (a join's right side,
+// union -file, a start file) with no _schema line. A headerless .jsonl file
+// loses its types, so it is read through `from jsonl`. A process
+// substitution is different: it is empty because a stage inside it failed,
+// or it ends in a `to` stage that writes plain rows. The FAQ's model,
+// told to wrap `<(… | ssql to jsonl)` in `from jsonl /dev/fd/63`
+// (2026-12-08), added a `from csv` inside it instead and never recovered.
+func noSchemaHeader(what, file string) error {
+	if strings.HasPrefix(file, "/dev/fd/") || strings.HasPrefix(file, "/proc/self/fd/") {
+		return fmt.Errorf("%s %s, a <( … ), wrote no _schema line: a stage inside it failed (its error is above), "+
+			"or it ends in a `to` stage such as `to jsonl`, which writes plain rows. End the <( … ) at the stage before the `to`: "+
+			"every ssql stage writes the stream the next one reads", what, file)
+	}
+	return fmt.Errorf("%s %s has no schema header — pipe through ssql first: <(ssql from jsonl %s)", what, file, file)
+}

@@ -548,7 +548,9 @@ func jailArgs(ssql, dir, script string, env []string) []string {
 // formats times (-time-format), by `to csv` with the same format read back,
 // so the rows hold what the answer displays (2024-01, not a timestamp). A
 // `count` is compared as its text; a sink that names a file is left alone
-// (and compares as no rows).
+// (and compares as no rows). A chart is a view of the rows that reach it,
+// so those rows are compared: its flag values (-x t) read as a file name
+// until 2026-12-08, and a right low-pass answer drawn as a chart failed.
 func dataFor(pipeline string) string {
 	stages, err := splitTop(pipeline)
 	if err != nil || len(stages) == 0 {
@@ -557,6 +559,9 @@ func dataFor(pipeline string) string {
 	ws, _, _ := words(stages[len(stages)-1])
 	if len(ws) >= 2 && ws[1] == "count" {
 		return pipeline // a number, compared as text
+	}
+	if len(ws) >= 3 && ws[1] == "to" && ws[2] == "chart" {
+		return strings.Join(stages[:len(stages)-1], " | ") + " | ssql to jsonl"
 	}
 	if len(ws) >= 3 && ws[1] == "to" {
 		timeFormat, file := "", false

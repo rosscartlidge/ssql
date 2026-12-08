@@ -256,6 +256,10 @@ func executeFromCSV(inputFile string, typeOverrides map[string]string, defaultTy
 			defer f.Close()
 			r = f
 		}
+		r, err := refuseSSQLStream(r, "csv")
+		if err != nil {
+			return err
+		}
 		csvConfig, err := buildCSVConfig(typeOverrides, defaultType)
 		if err != nil {
 			return err
@@ -287,8 +291,12 @@ func executeFromCSV(inputFile string, typeOverrides map[string]string, defaultTy
 		// order (the reader's own schema is name-sorted), then hand the
 		// same bytes on. Without it `… | ssql from csv -` came out with
 		// its columns in alphabetical order.
+		stdin, err := refuseSSQLStream(os.Stdin, "csv")
+		if err != nil {
+			return err
+		}
 		var in io.Reader
-		csvHeaders, in = peekDelimitedHeader(os.Stdin, ',')
+		csvHeaders, in = peekDelimitedHeader(stdin, ',')
 		records = ssql.ReadCSVFromReader(in, csvConfig)
 	} else {
 		// A file or a URL, read once: the header is peeked, not
@@ -298,8 +306,12 @@ func executeFromCSV(inputFile string, typeOverrides map[string]string, defaultTy
 			return fmt.Errorf("reading file: %w", ferr)
 		}
 		defer file.Close()
+		r, err := refuseSSQLStream(file, "csv")
+		if err != nil {
+			return err
+		}
 		var in io.Reader
-		csvHeaders, in = peekDelimitedHeader(file, ',')
+		csvHeaders, in = peekDelimitedHeader(r, ',')
 		records = ssql.ReadCSVFromReader(in, csvConfig)
 	}
 
@@ -713,6 +725,26 @@ func delimConfigCode(cfgVar string, typeOverrides map[string]string, defaultType
 }
 
 // readCSVHeadersFromReader reads just the header row from a reader
+// ssqlStreamStart is how ssql's own record stream begins: JSON Lines whose
+// first line is the _schema header.
+const ssqlStreamStart = `{"_schema":`
+
+// refuseSSQLStream refuses ssql's own stream read as delimited text. The
+// FAQ's model wrote `… | ssql ifft … | ssql from csv` (2026-12-08): from
+// csv failed on a "bare \" in non-quoted-field", and from tsv read the
+// JSON as rows of mangled cells and exited 0. A stage reads the stage
+// before it as it is; from csv and from tsv are for files and other
+// programs' output. The input is handed on unconsumed.
+func refuseSSQLStream(r io.Reader, format string) (io.Reader, error) {
+	br := bufio.NewReader(r)
+	if head, _ := br.Peek(len(ssqlStreamStart)); string(head) == ssqlStreamStart {
+		return nil, fmt.Errorf("from %s: the input is ssql's own record stream (JSON Lines with a _schema line), not %s. "+
+			"Every ssql stage reads the stage before it as it is, so leave out `ssql from %s` here; "+
+			"a stream saved to a file is read with `ssql from FILE`", format, strings.ToUpper(format), format)
+	}
+	return br, nil
+}
+
 // peekDelimitedHeader returns the header row of a delimited stream
 // WITHOUT consuming it, plus the reader to continue with. It grows the
 // peek only until the first newline has arrived, so a slow or live

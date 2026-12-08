@@ -187,7 +187,7 @@ func RegisterJoin(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 			// Bare .jsonl without a schema header must fail LOUDLY —
 			// a headerless file silently loses field information.
 			if rightSchema == nil {
-				return fmt.Errorf("right-side file %s has no schema header — pipe through ssql first: ssql join <(ssql from jsonl %s) ...", rightFile, rightFile)
+				return noSchemaHeader("join: right-side file", rightFile)
 			}
 
 			if asof.active() {

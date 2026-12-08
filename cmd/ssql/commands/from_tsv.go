@@ -242,6 +242,10 @@ func executeFromTSV(inputFile string, types typeArgs, generate bool) error {
 			defer f.Close()
 			r = f
 		}
+		r, err := refuseSSQLStream(r, "tsv")
+		if err != nil {
+			return err
+		}
 		// Same delimiter auto-detection as the readers and typed
 		// sampling (first non-identifier byte; default tab) — a raw
 		// tab split here made Ctrl-O field completion on a
@@ -278,16 +282,20 @@ func executeFromTSV(inputFile string, types typeArgs, generate bool) error {
 	var records iter.Seq[ssql.Record]
 	var in io.Reader
 	var tsvHeaders []string
-	if inputFile == "" {
-		tsvHeaders, in = peekDelimitedHeader(os.Stdin, '\t')
-	} else {
+	src := io.Reader(os.Stdin)
+	if inputFile != "" {
 		file, err := ssql.OpenInput(inputFile) // a file or a URL
 		if err != nil {
 			return fmt.Errorf("reading TSV file: %w", err)
 		}
 		defer file.Close()
-		tsvHeaders, in = peekDelimitedHeader(file, '\t')
+		src = file
 	}
+	src, err := refuseSSQLStream(src, "tsv")
+	if err != nil {
+		return err
+	}
+	tsvHeaders, in = peekDelimitedHeader(src, '\t')
 	// the columns -type and a sidecar name must be in the header, as in
 	// schema mode above (unchecked here until 2026-11-11: a typo was
 	// silently ignored); the peek splits on tab, the reader detects the

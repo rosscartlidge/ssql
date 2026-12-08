@@ -140,6 +140,7 @@ code[class*="language-"], pre[class*="language-"] { background: none; font-famil
     <button class="example-btn" onclick="loadExample(28)">Graph — quickest route from Sydney to every city (traverse; try -all-paths, another -start, or -start-file &lt;(ssql from cities.csv | ssql rename -as city src))</button>
     <button class="example-btn" onclick="loadExample(29)">Signal — the strongest frequencies in a 100 Hz signal (fft; try spectrogram)</button>
     <button class="example-btn" onclick="loadExample(30)">Six degrees of Kevin Bacon — the films that link him to Marilyn Monroe (traverse -both over real casts; try Charlie Chaplin or Audrey Hepburn)</button>
+    <button class="example-btn" onclick="loadExample(31)">Signal — a 10 Hz low-pass filter, with the original and filtered signals on one chart (fft, ifft, join by index; try 5 Hz)</button>
 </div>
 
 <div class="datasets">
@@ -310,6 +311,11 @@ const EXAMPLES = [
 | ssql update -set-expr bacon_number 'hops / 2'
 | ssql include bacon_number route
 | ssql to table -max-width 0`,
+    `ssql from signal.csv
+| ssql window -row-number n
+| ssql update -set-expr index 'n - 1'
+| ssql join <(ssql from signal.csv | ssql fft -field amplitude -rate 100 -phase | ssql update -set-expr magnitude 'frequency > 10 ? 0.0 : magnitude' | ssql ifft -magnitude magnitude -phase phase) -using index
+| ssql to chart -x t -y amplitude -y signal`,
 ];
 
 // Examples that should auto-optimize instead of run (by index)

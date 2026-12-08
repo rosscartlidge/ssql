@@ -1938,3 +1938,48 @@ Tests:
 original's rows, then joins the filtered signal to them by `index`. In
 3 runs out of 3, gemma4:26b answered UNSUPPORTED: nothing in the docs
 shows two versions of a signal side by side. It stays as a known gap.
+
+### 12.36 A hint that led the model astray (2026-12-08)
+
+After §12.35 was deployed, the visitor's low-pass question was answered
+right one time in two on the live FAQ. The other answer ended its
+`<( … )` in `| ssql from csv`, and the eval showed how the model got
+there:
+
+1. It ended the `<( … )` in `| ssql to jsonl`, which writes rows without
+   a `_schema` line.
+2. `join` refused that with the advice for a headerless `.jsonl` file:
+   `ssql join <(ssql from jsonl /dev/fd/63)`.
+3. The model, following the advice, put a `from` inside the
+   substitution.
+4. `from csv` over ssql's stream failed on a "bare \" in
+   non-quoted-field". (`from tsv` reads the JSON as mangled rows, exit 0.)
+
+Ross asked for the `from csv` hint to be fixed. It was fixed in ssql,
+where any user can hit it, not in the FAQ:
+
+- **`from csv` and `from tsv` refuse ssql's own stream** and say to
+  leave the stage out (`refuseSSQLStream`, in a run and in schema mode,
+  so the FAQ's pre-check sees it).
+- **The no-`_schema` advice is in one place** (`noSchemaHeader`, for
+  join, union, merge, the set operations and traverse's start file). A
+  `<( … )` is told that a stage inside it failed, or that it ends in a
+  `to` stage.
+
+Tests: `TestFromDelimitedRefusesSSQLStream` (all four format and mode
+cases failed without the fix) and `TestNoSchemaHeaderAdvice` (both
+substitutions failed without it).
+
+The eval could not grade an answer drawn as a chart: `dataFor` took
+`-x t` for a file name and compared nothing. A chart is now compared by
+the rows that reach it.
+
+Result: `signal-low-pass-beside-original` passed 4 times out of 4, each
+after one correction (the missing `-phase`). The full eval scored 46/49
+(44/47 before the two new cases). The case still depends on whether the
+model adds `include t amplitude signal`, as the golden does; without it,
+the answer counts as rows right.
+
+The question is now an example on the FAQ page ("How do I low-pass
+filter a signal and chart the original and filtered signals together?")
+and a playground example (31), which the playground harness runs.

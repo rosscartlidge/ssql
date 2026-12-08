@@ -151,7 +151,7 @@ func registerSetOp(cmd *cf.CommandBuilder, kind setOpKind) *cf.CommandBuilder {
 					return err
 				}
 				if rightSchema == nil {
-					return fmt.Errorf("file %s has no schema header — pipe through ssql first: <(ssql from jsonl %s)", file, file)
+					return noSchemaHeader(kind.name+": file", file)
 				}
 				if err := key.validate(kind.name, in.Schema, rightSchema); err != nil {
 					return err
