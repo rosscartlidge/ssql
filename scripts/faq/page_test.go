@@ -351,3 +351,31 @@ func TestPageShowsTheOutput(t *testing.T) {
 		t.Errorf("the playground link is not a button")
 	}
 }
+
+// TestPageLinksTheQuestion: each answer carries a ?q= link that asks its
+// question again (Ross, 2026-12-08), with the column names it was asked
+// about, never the rows; opening that link asks it.
+func TestPageLinksTheQuestion(t *testing.T) {
+	const pipeline = "ssql from data.csv | ssql group-by customer -sum amount total | ssql to table"
+	srv := pageServer(t, "Sum them with qlinkreply:\n```bash\n"+pipeline+"\n```\n")
+	q := "total amount & <customer>?"
+	dom := dumpPage(t, srv.URL+"/?q="+url.QueryEscape(q)+"&columns="+url.QueryEscape("order_id,customer,amount"))
+	m := regexp.MustCompile(`<a class="qlink" href="([^"]+)">`).FindStringSubmatch(dom)
+	if m == nil {
+		t.Fatalf("no question link on the page:\n%s", dom)
+	}
+	link, err := url.Parse(html.UnescapeString(m[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := link.Query().Get("q"); got != q {
+		t.Errorf("the link asks %q, want %q", got, q)
+	}
+	if got := link.Query().Get("columns"); got != "order_id,customer,amount" {
+		t.Errorf("the link's columns: %q", got)
+	}
+	again := dumpPage(t, link.String())
+	if !strings.Contains(again, "qlinkreply") || !strings.Contains(again, `<span class="badge verified">checked against your columns`) {
+		t.Errorf("opening the link did not ask the question with its columns")
+	}
+}

@@ -50,7 +50,10 @@ button.secondary:not(:disabled):hover { background: var(--accent); color: var(--
   background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
 .shared { margin-top: 22px; padding: 10px 14px; border: 1px dashed var(--accent); border-radius: 10px; color: var(--muted); font-size: 0.92rem; }
 .answer { margin-top: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
-.answer .q { color: var(--muted); font-size: 0.92rem; margin-bottom: 8px; }
+.answer .q { color: var(--muted); font-size: 0.92rem; margin-bottom: 2px; }
+.answer .qlinkrow { font-size: 0.82rem; margin-bottom: 8px; color: var(--muted); }
+.answer .qlink { text-decoration: none; }
+.answer .qlink:hover { text-decoration: underline; }
 .badge { display: inline-block; font-size: 0.8rem; font-weight: 600; border-radius: 99px; padding: 2px 10px; margin-bottom: 8px; border: 1px solid currentColor; }
 .verified { color: var(--ok); } .unverified, .error { color: var(--bad); } .unsupported, .illustration, .setup { color: var(--warn); } .prose { color: var(--muted); }
 pre { background: var(--code); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
@@ -508,6 +511,7 @@ function show(question, r, h) {
     ? 'verified: ssql generated this SQL from the sample data (shown below, not run on DuckDB here)'
     : 'verified: ssql generated this ' + lang + ' program from the sample data (shown below, not compiled here)';
   let html = '<div class="q">' + esc(question) + '</div>';
+  html += '<div class="qlinkrow"><a class="qlink" href="' + esc(askLink(question, h)) + '">🔗 Copy a link that asks this</a> <span class="qcopied"></span></div>';
   html += '<span class="badge ' + esc(r.status) + '">' + esc(label) + '</span>';
   html += '<div class="reply">' + render(r.reply || '') + '</div>';
   if (r.status === 'unverified' && r.failure) html += '<p>ssql said:</p><pre>' + esc(r.failure) + '</pre>';
@@ -538,6 +542,7 @@ function show(question, r, h) {
   div.innerHTML = html;
   const ex = { question, reply: r.reply || '' };
   div.querySelector('.actions .follow').onclick = () => { setFollow(ex); document.getElementById('q').focus(); };
+  div.querySelector('.qlink').onclick = e => copyAskLink(e, div, h);
   div.querySelectorAll('.vote').forEach(b => { b.onclick = () => vote(div, r.id, b.dataset.vote); });
   const more = div.querySelector('.out .more');
   if (more) more.onclick = () => {
@@ -551,6 +556,28 @@ function show(question, r, h) {
   if (rh) rh.onclick = () => { rh.disabled = true; runHere(div, r.playground, new Map(local)); };
   document.getElementById('answers').prepend(div);
   updateSession();
+}
+
+// askLink is a ?q= link that asks the question again (fromLink), with the
+// column names the question was asked about when there were some: the
+// first line of the columns box, never its rows, and only for one file
+// (Ross, 2026-12-08: copy a question as a q= link).
+function askLink(question, h) {
+  const params = new URLSearchParams({ q: question });
+  const cols = (h || '').split('\n')[0].trim();
+  if (cols && !cols.startsWith('---')) params.set('columns', cols);
+  return location.origin + location.pathname + '?' + params.toString();
+}
+async function copyAskLink(e, div, h) {
+  e.preventDefault(); // a click copies; it does not ask again here
+  const a = e.currentTarget, note = div.querySelector('.qcopied');
+  try {
+    await navigator.clipboard.writeText(a.href);
+    note.textContent = a.href.includes('&columns=') ? 'Copied, with the column names (not the rows).' : 'Copied.';
+  } catch (err) {
+    // No clipboard API (plain http): right-click still copies the link.
+    note.textContent = 'Right-click the link to copy it.';
+  }
 }
 
 // A vote is kept in the question log with the answer's id (no address).
