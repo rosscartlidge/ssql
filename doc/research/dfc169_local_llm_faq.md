@@ -2,7 +2,7 @@
 
 Reference: DFC169
 Created: 2026-11-15
-Last modified: 2026-12-06
+Last modified: 2026-12-08
 
 [Back to Index](./README.md)
 
@@ -1893,3 +1893,48 @@ Tests:
 "Verified" meant the pipeline ran and printed rows; nothing checked what
 the rows meant. The eval case covers this question, but not the general
 gap.
+
+### 12.35 A pipeline that reads the file it writes (2026-12-08)
+
+A visitor asked: "Can you do a low pass filter and show the original and
+filtered signal and the same chart". The answer teed the signal to
+`original.jsonl`, filtered it, and read the file back with
+`union -file original.jsonl` in the same pipeline. That is wrong four
+ways:
+
+- `fft` had no `-phase`.
+- Every stage of a pipeline starts at once, so `union` finds no file, or
+  part of one.
+- `union` stacks the two signals' rows instead of putting them side by
+  side.
+- The chart plotted only `amplitude`.
+
+It was never corrected. Schema mode's pre-check (`tee` writes nothing
+there) failed with "no such file or directory", and the harness reads
+that as a file the question imagined (`from sales.tsv`), which no
+correction can create. So the answer went out as an illustration.
+
+The harness cannot ask a command which files it writes, so it judges by
+names and by what the run wrote:
+
+- **A missing file named by two or more stages** (a `<(…)` counts) goes
+  to the correction loop, with why: one stage writes it and another reads
+  it, and the way to put two versions side by side is
+  `join <(ssql from … | …) -using KEY`. A file named once is still an
+  illustration.
+- **After a run, a file the run created that another stage names** is
+  refused the same way (`selfRead`, from `runResult.created`), for when
+  the reader happens to start late enough to read part of the file.
+
+Tests:
+
+- `TestSelfReadIsCorrected`: the visitor's pipeline (with `-phase`) is
+  sent back with why, and the join is the verified answer. Without the
+  fix, it was an illustration with no attempts, as in the log.
+- `TestImaginedFileIsAnIllustration` and `TestSelfRead`: the rule's two
+  sides, and that a run reports the files it wrote.
+
+**Eval case `signal-low-pass-beside-original`:** its golden numbers the
+original's rows, then joins the filtered signal to them by `index`. In
+3 runs out of 3, gemma4:26b answered UNSUPPORTED: nothing in the docs
+shows two versions of a signal side by side. It stays as a known gap.

@@ -224,6 +224,28 @@ ssql from noisy_signal.csv | \
 echo "Compare noisy.html and filtered.html"
 ```
 
+### Original and Filtered Side by Side
+
+To plot both on one chart, put them in the same rows. `ifft` numbers its
+samples from 0 in `index`, so number the original's rows the same way and
+join the filtered signal to them. The filter runs inside `<( … )`, a
+second pipeline over the same file. Don't `tee` the original to a file
+and read it back later in the same pipeline: every stage starts at once,
+so the reader finds no file, or only part of it.
+
+```bash
+# The original (amplitude) and the low-passed signal (signal), row by row
+ssql from noisy_signal.csv | \
+  ssql limit 500 | \
+  ssql window -row-number n | \
+  ssql update -set-expr index 'n - 1' | \
+  ssql join <(ssql from noisy_signal.csv | \
+      ssql fft -field amplitude -rate 1000 -phase | \
+      ssql update -set-expr magnitude 'frequency > 100 ? 0.0 : magnitude' | \
+      ssql ifft -magnitude magnitude -phase phase) -using index | \
+  ssql to chart -x time -y amplitude -y signal -output compare.html
+```
+
 ### Band-Pass Filter (Keep Only Specific Frequencies)
 
 ```bash

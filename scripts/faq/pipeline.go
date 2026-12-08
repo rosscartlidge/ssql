@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -350,6 +351,7 @@ type sandbox struct {
 type runResult struct {
 	stdout, stderr string
 	err            error
+	created        []string // the files the run wrote in its directory
 }
 
 // jailTools are the programs a jailed run needs on the host.
@@ -420,7 +422,85 @@ func (s sandbox) run(pipeline string, env ...string) runResult {
 	if ctx.Err() != nil {
 		err = fmt.Errorf("timed out after %v", s.timeout)
 	}
-	return runResult{stdout.String(), stderr.String(), err}
+	var created []string
+	given := map[string]bool{".bin": true}
+	for _, f := range files {
+		given[filepath.Base(f)] = true
+	}
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if !given[e.Name()] {
+			created = append(created, e.Name())
+		}
+	}
+	return runResult{stdout.String(), stderr.String(), err, created}
+}
+
+// stageWords is the words of every stage of a pipeline, the stages of a
+// <(…) inside it included.
+func stageWords(p string) [][]string {
+	stages, err := splitTop(p)
+	if err != nil {
+		return nil
+	}
+	var out [][]string
+	for _, st := range stages {
+		ws, subs, err := words(st)
+		if err != nil {
+			continue
+		}
+		out = append(out, ws)
+		for _, sub := range subs {
+			out = append(out, stageWords(sub)...)
+		}
+	}
+	return out
+}
+
+// namedInStages is how many stages of the pipeline name file.
+func namedInStages(p, file string) int {
+	n := 0
+	for _, ws := range stageWords(p) {
+		if slices.Contains(ws, file) {
+			n++
+		}
+	}
+	return n
+}
+
+// selfRead is the problem with a pipeline that reads a file one of its own
+// stages writes: `tee original.jsonl | … | union -file original.jsonl`.
+// Every stage starts at once, so the reader finds no file, or part of one.
+// The visitor's 2026-12-08 low-pass question got it, and the failure ("no
+// such file") was taken for a file the question imagined, so it was shown
+// as an illustration and never corrected (DFC169 §12.35). The harness
+// cannot ask a command which files it writes, so it looks at what the run
+// wrote: a file the run made that another stage also names is read by the
+// pipeline that writes it.
+func selfRead(p string, created []string) string {
+	for _, f := range created {
+		if namedInStages(p, f) > 1 {
+			return selfReadProblem(f)
+		}
+	}
+	return ""
+}
+
+func selfReadProblem(file string) string {
+	return fmt.Sprintf("%s is named by more than one stage of this pipeline: one stage writes it (tee, or to) and another reads it. "+
+		"Every stage of a pipeline starts at the same moment, so the reader finds no file, or only part of it. "+
+		"Answer with one pipeline that reads no file it writes. To put two versions of the same data side by side, "+
+		"compute the second inside a process substitution and join it to the first: join <(ssql from … | …) -using KEY", file)
+}
+
+// missingFile is the file a "no such file or directory" error names.
+var missingFileRE = regexp.MustCompile(`open ([^\s:]+): no such file or directory`)
+
+func missingFile(problem string) string {
+	if m := missingFileRE.FindStringSubmatch(problem); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 // jailArgs is systemd-run's argument list for one jailed run: a transient

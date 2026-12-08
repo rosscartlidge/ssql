@@ -335,11 +335,17 @@ func (f *faq) askAfter(llm ollama, question string, v *visitor, prev *exchange) 
 			return a
 		}
 		if strings.Contains(problem, "no such file or directory") {
-			// An example over a file the question imagined (`from tsv
-			// data.tsv`): no correction can make it exist. Shown as an
-			// illustration, not run (an eval data case still needs a run).
-			a.Illustrative, a.Failure = true, ""
-			return a
+			if file := missingFile(problem); file != "" && namedInStages(a.Pipeline, file) > 1 {
+				// A file the pipeline writes and reads itself: it can be
+				// corrected (selfRead).
+				problem += "\n" + selfReadProblem(file)
+			} else {
+				// An example over a file the question imagined (`from tsv
+				// data.tsv`): no correction can make it exist. Shown as an
+				// illustration, not run (an eval data case still needs a run).
+				a.Illustrative, a.Failure = true, ""
+				return a
+			}
 		}
 		a.Failure = problem
 		if turn == f.retries {
@@ -397,6 +403,9 @@ func (f *faq) check(a *answer, box sandbox, v *visitor) string {
 		return ""
 	}
 	r := box.run(run)
+	if p := selfRead(run, r.created); p != "" {
+		return p
+	}
 	if r.err != nil {
 		msg := strings.TrimSpace(r.stderr)
 		if msg == "" {
