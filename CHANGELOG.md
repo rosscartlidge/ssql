@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.148.7] - 2026-12-08
+
 ### Fixed
 
 - **`from csv` and `from tsv` refuse ssql's own stream** (JSON Lines that
