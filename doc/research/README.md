@@ -182,6 +182,7 @@ Internal design docs, proposals, retrospectives, and research notes. These captu
 | DFC172 | 2026-11-26 | 2026-11-30 | [The Playground Engine in the FAQ Page](./dfc172_faq_in_page_engine.md) |
 | DFC173 | 2026-11-29 | 2026-11-30 | [The FAQ on a Hosted Model: Gemma 4 through the Gemini API](./dfc173_faq_on_a_hosted_model.md) |
 | DFC174 | 2026-12-06 | 2026-12-06 | [The FAQ: Public Only, in a Container](./dfc174_faq_public_only_container.md) |
+| DFC175 | 2026-12-10 | 2026-12-10 | [ssql and Velox: What Each Is, and What ssql Could Take From It](./dfc175_velox_comparison.md) |
 
 <!-- DFC-INDEX-END -->
 
