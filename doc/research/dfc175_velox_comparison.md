@@ -8,7 +8,7 @@ Last modified: 2026-12-10
 
 Status: **assessment, no decisions.** Ross, 2026-12-10: "I just saw that
 meta has donated velox — could you write a doc on how ssql compares to
-velox". The feature pause (since v4.147.0) still holds, so §6 lists
+velox". The feature pause (since v4.147.0) still holds, so §7 lists
 options without picking one.
 
 ## 1. The news
@@ -60,22 +60,61 @@ Its hosts:
 
 ## 3. The one-paragraph answer
 
-They are at different layers, so they don't compete. **ssql is a front
-end**: a pipeline language with a grammar, completion, a playground, an
-FAQ, and six ways to run a pipeline. **Velox is a back end**: it runs a
-plan someone else wrote, fast, at Meta's scale, and nothing else. In the
-Velox world, ssql would sit where Presto's coordinator or Spark's planner
-sits. The closest thing ssql already has to "a Velox lane" is
-`generate rust` on DataFusion (DFC157). DataFusion, though, is a whole
-engine with its own SQL, optimiser and semantics, while Velox is only the
-executor.
+ssql has three layers, and only the top one is the CLI:
 
-## 4. Side by side
+1. **The CLI**: a pipeline language with a grammar, completion, a
+   playground and an FAQ.
+2. **The compiler**: the optimiser and planner behind `generate go`,
+   `generate sql` and `generate rust`, which turn a pipeline into a
+   program or a query.
+3. **The Go packages**: `ssql` (records, `iter.Seq`, `Where`, `Select`,
+   `GroupByFields`, the readers and writers) and `ssql/typed` (generic
+   `Stream[T]`, `ReadCSVParallel`, `HashJoinParallel`, `GroupByParallel`,
+   `WindowParallel`). They need neither the CLI nor the compiler; a Go
+   program imports them like any library.
+
+**Velox is only a layer-3 thing**: a library of execution components
+that its host (Presto's coordinator, Spark through Gluten) feeds a plan.
+So the comparison has two halves. At layers 1 and 2, ssql sits where
+Presto or Spark sits, and the closest thing it has to "a Velox lane" is
+`generate rust` on DataFusion (DFC157). At layer 3, ssql's packages and
+Velox **are** the same kind of thing, an execution library to build on,
+and §4 compares them directly. The difference that matters there is how
+a host hands them work: Velox takes a plan at run time, ssql's packages
+take Go code written or generated ahead of time (§4).
+
+## 4. The library layer: `ssql` and `ssql/typed` beside Velox
+
+Leave the CLI out and the two are both libraries that an engine or a
+service embeds. Here they differ in four ways:
+
+| | ssql's Go packages | Velox |
+|---|---|---|
+| How a host describes the work | **Go code.** A pipeline is a chain of calls (`typed.ReadCSVParallel` → `Stream.Where` → `typed.GroupByParallel` → `typed.WriteCSV`), type-checked by the Go compiler. There is no plan object to build or send at run time | **A plan tree at run time.** The host builds plan nodes (`PlanBuilder`, or Substrait through Gluten) and Velox instantiates operators from them |
+| Types | `ssql/typed`: each row is a Go struct, known at compile time; `ssql`: a `Record` typed at run time, row at a time | Run time: a schema per vector, values in columnar batches |
+| What a host gets for free | Errors as values (`ssql.Run`, `Safely`; DFC142), parallelism across cores in one process, the readers and writers | Memory pools and arbitration between queries, spilling, run-time statistics, a task model for a distributed worker |
+| Who writes the calls | A person, or `ssql generate go`, whose library mode (`-package NAME -func F`, DFC143, shipped v4.112.0) writes an importable function with parameters, readers and row slices | The host's planner |
+
+So **a Go service can use ssql without the CLI today**: import the
+packages and write the chain, or keep the pipeline as ssql text and let
+`generate go -package` write the Go for it (DFC143 §4 is a worked
+example). Velox has no Go binding; a Go host would reach it through cgo
+and a C++ shim.
+
+The one thing ssql's packages can't do that Velox can is **take a
+query they have never seen at run time**. In ssql that job belongs to the
+interpreted exec lane (the CLI's own path) or to compiling a new program.
+An engine wanting to build on `ssql/typed` the way Presto builds on Velox
+would need ssql's compiler in the loop, as the CLI does. That is a
+deliberate trade: compile-time types are why the typed program is fast
+without a vectorised executor.
+
+## 5. Side by side, whole systems
 
 | | ssql | Velox |
 |---|---|---|
-| What you write | A pipeline of `ssql` commands in a shell | C++ against `PlanBuilder`, or a plan from Presto, Spark (Substrait) or another host |
-| Who it's for | A person at a terminal, or a Go program using the library | Engine builders |
+| What you write | A pipeline of `ssql` commands in a shell, or Go calls to `ssql` / `ssql/typed` | C++ against `PlanBuilder`, or a plan from Presto, Spark (Substrait) or another host |
+| Who it's for | A person at a terminal (CLI), or a Go program (the packages, with or without generated code; §4) | Engine builders |
 | Language | Go; pure Go, no CGO in the default build | C++20, with folly and many other dependencies |
 | Planning | Its own: the pipeline optimiser (`-O`), and the typed planner choosing parallel or serial forms | None; the host plans |
 | Execution | Six lanes: interpreted exec; generated Go (record, typed, parallel); SQL for DuckDB, Postgres and DataFusion; generated Rust on DataFusion | One: vectorised interpretation of the plan |
@@ -87,7 +126,7 @@ executor.
 | Formats | CSV, TSV, JSON(L), Parquet, Arrow, XLSX and more | ORC/DWRF, Parquet, Nimble |
 | GPU | `ssql_gpu` for FFT and convolution | Operators on cuDF (NVIDIA) |
 
-## 5. What the comparison teaches
+## 6. What the comparison teaches
 
 **1. The fast path is a vectorised executor over columnar batches.**
 `doc/performance.md` §1a already says this: DataFusion beats the typed Go
@@ -127,7 +166,7 @@ only when asked (`sort` and `group-by -spill`, DFC160), which is right for a lap
 see the memory. Velox spills because a worker serving many queries can't
 let one of them run the machine out of memory.
 
-## 6. Options (no decision)
+## 7. Options (no decision)
 
 1. **Nothing.** Velox doesn't run where ssql runs (a Go binary, the
    browser, WebVM), and ssql users wouldn't notice. This is the default
@@ -146,7 +185,7 @@ let one of them run the machine out of memory.
    extension. This is the most general of the three. But Substrait's
    function semantics are only as exact as each consumer makes them, so
    the lane tests would still have to compare results engine by engine.
-4. **Borrow the two techniques in §5.3** for the typed program: run-time
+4. **Borrow the two techniques in §6.3** for the typed program: run-time
    reordering of `where` terms, and dictionary-coded string keys for
    group-by and join over Parquet. These are performance work, measured
    with `scripts/bench-engines.sh` before and after, with no new
@@ -156,7 +195,7 @@ If one is picked later, 4 is the cheapest and helps every user of
 generated Go. 2 and 3 are only worth it if a user brings a Velox or
 Substrait host.
 
-## 7. Sources
+## 8. Sources
 
 - [Linux Foundation: intent to launch the Velox Foundation](https://www.linuxfoundation.org/press/linux-foundation-announces-intent-to-launch-velox-foundation)
 - [The Next Web: Meta hands its Velox data engine to a new Linux Foundation group](https://thenextweb.com/news/meta-velox-linux-foundation-velox-foundation)
