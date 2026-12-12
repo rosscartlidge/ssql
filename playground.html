@@ -163,9 +163,9 @@ code[class*="language-"], pre[class*="language-"] { background: none; font-famil
 
 <!-- ?v= busts the browser cache per deploy: a stale fs-polyfill.js with a
      fresh playground.html made runs die silently (missing new helpers). -->
-<script src="fs-polyfill.js?v=b68d4ac4"></script>
-<script src="wasm_exec.js?v=b68d4ac4"></script>
-<script src="ssql-ui.js?v=b68d4ac4"></script>
+<script src="fs-polyfill.js?v=dd318abe"></script>
+<script src="wasm_exec.js?v=dd318abe"></script>
+<script src="ssql-ui.js?v=dd318abe"></script>
 <script>
 // --- Sample datasets ---
 const SAMPLE_DATASETS = {};
@@ -612,7 +612,7 @@ async function prepareEngineKit() {
         return r.text();
     };
     try {
-        const r = await fetch('ssql-playground.wasm?v=b68d4ac4');
+        const r = await fetch('ssql-playground.wasm?v=dd318abe');
         if (!r.ok) throw new Error('ssql-playground.wasm: HTTP ' + r.status);
         const gz = new Blob([await new Response(r.body.pipeThrough(new CompressionStream('gzip'))).arrayBuffer()]);
         const url = await new Promise((res, rej) => {
@@ -622,9 +622,9 @@ async function prepareEngineKit() {
             fr.readAsDataURL(gz);
         });
         const [wasmExec, fsPolyfill, ssqlUI] = await Promise.all([
-            text('wasm_exec.js?v=b68d4ac4'),
-            text('fs-polyfill.js?v=b68d4ac4'),
-            text('ssql-ui.js?v=b68d4ac4'),
+            text('wasm_exec.js?v=dd318abe'),
+            text('fs-polyfill.js?v=dd318abe'),
+            text('ssql-ui.js?v=dd318abe'),
         ]);
         window.ssqlEngineKit = { wasmGzBase64: url.slice(url.indexOf(',') + 1), wasmExec, fsPolyfill, ssqlUI };
     } catch (e) {
@@ -634,7 +634,7 @@ async function prepareEngineKit() {
 
 async function initWasm() {
     const go = new Go();
-    const result = await WebAssembly.instantiateStreaming(fetch('ssql-playground.wasm?v=b68d4ac4'), go.importObject);
+    const result = await WebAssembly.instantiateStreaming(fetch('ssql-playground.wasm?v=dd318abe'), go.importObject);
     go.run(result.instance);
 
     // Wait for ssqlReady
