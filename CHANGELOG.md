@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.148.8] - 2026-12-12
+
 ### Fixed
 
 - **`to tsv` refuses a value it cannot hold.** TSV has no quoting, so a
