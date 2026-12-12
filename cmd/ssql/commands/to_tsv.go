@@ -93,6 +93,12 @@ func registerToTSV(cmd *cf.SubcommandBuilder) {
 
 			// Write as TSV
 			cfg := ssql.TSVConfig{Separator: sep, TimeFormat: timeFormat}
+			if schemaAndRecords.Schema != nil {
+				// The stream's columns: a header even for no rows, as
+				// `to csv` writes it (until 2026-12-12 `to tsv` wrote
+				// nothing).
+				cfg.Fields = schemaAndRecords.Schema.Fields
+			}
 			if outputFile == "" {
 				return ssql.WriteTSVOptsToWriter(records, ctx.Stdout(), cfg)
 			}
@@ -114,8 +120,21 @@ func generateToTSVCode(filename string, sep rune, timeFormat string) error {
 	}
 
 	var inputVar string
+	var fields []string
 	if len(fragments) > 0 {
-		inputVar = fragments[len(fragments)-1].Var
+		last := fragments[len(fragments)-1]
+		inputVar = last.Var
+		// The columns, where generation knows them (a typed upstream, or
+		// a record fragment that lists its fields), so a program whose
+		// result has no rows still writes the header. A record pipeline
+		// that does not know them writes nothing for no rows (TODO).
+		if last.OutputTypedSchema != nil {
+			for _, f := range last.OutputTypedSchema.Fields {
+				fields = append(fields, f.Name)
+			}
+		} else {
+			fields = last.OutputRecordFields
+		}
 	} else {
 		inputVar = "records"
 	}
@@ -129,6 +148,9 @@ func generateToTSVCode(filename string, sep rune, timeFormat string) error {
 	// record-shaped emission).
 	imports = append(imports, "fmt", "os")
 	cfg := fmt.Sprintf("ssql.TSVConfig{Separator: %q, TimeFormat: %q}", sep, timeFormat)
+	if len(fields) > 0 {
+		cfg = fmt.Sprintf("ssql.TSVConfig{Separator: %q, TimeFormat: %q, Fields: %#v}", sep, timeFormat, fields)
+	}
 	if filename == "" {
 		code = fmt.Sprintf(`if err := ssql.WriteTSVOptsToWriter(%s, os.Stdout, %s); err != nil {
 		fmt.Fprintf(os.Stderr, "write: %%v\n", err)

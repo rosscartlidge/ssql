@@ -2,7 +2,7 @@
 
 Reference: DFC068
 Created: 2026-03-21
-Last modified: 2026-12-06
+Last modified: 2026-12-12
 
 [Back to Index](./README.md)
 
@@ -37,11 +37,15 @@ TestSchemaOpsShadowSchemaMode) hold what is fixed.
   expression falls back to record codegen in typed mode, and schema mode
   predicts its result "any" (the +1 on schemaAnyCeiling, 2026-11-29,
   case update_expr_let_binding). The SQL translator refuses it too.
-- [ ] A CSV/TSV source with a header and no rows writes NOTHING in exec, not
+- [x] A CSV/TSV source with a header and no rows writes NOTHING in exec, not
   even a `_schema` header, so every stage after it sees no header and
   checks nothing (`from header-only.csv | update -set-expr d 'nope'` exits
   0; `to csv` writes an empty file, not the header). Schema mode is fine.
   Decide whether a zero-row source writes its header (found 2026-11-29).
+  FIXED 2026-12-12: it writes the `_schema` line, types `any` as schema
+  mode predicts them (`writeWithInferredSchema`;
+  `TestZeroRowsStillDescribeTheirColumns`). Declared types (`-type`) are
+  not carried into that header yet: they are "any" too.
 - [ ] `group-by -expr` and window `-stream-expr` results are still "any" in
   schema mode: the transpiler does not cover aggregate expressions over
   a group's values (typed codegen falls back to record for them too).
@@ -222,9 +226,16 @@ TestSchemaOpsShadowSchemaMode) hold what is fixed.
   values read back equal; the bytes do not, so `TestGenerateRustWritesTheSinkFile`
   leaves the float column out of its byte check. Pick one spelling for exec's
   two writers first.
-- [ ] **exec's `to tsv` writes nothing for no rows** (2026-11-08): `to csv`
+- [x] **exec's `to tsv` writes nothing for no rows** (2026-11-08): `to csv`
   writes the header (from the schema line), `to tsv` takes its columns from
-  the first record. `generate rust` writes the header for both.
+  the first record. `generate rust` writes the header for both. FIXED
+  2026-12-12 in exec and typed (`ssql.TSVConfig.Fields`).
+- [ ] **A generated record program writes no header for no rows** (2026-12-12):
+  record-mode fragments do not know their columns (`OutputRecordFields` is
+  filled by few commands), so `where` matching nothing then `to tsv` writes
+  nothing and `to csv` writes an empty line, where exec, typed, DuckDB and
+  rust write the header. Fill `OutputRecordFields` through the stages, or
+  carry the source's header at run time.
 - [ ] **A large int128 does not fit `generate rust`'s reader** (2026-11-08):
   it reads an int128 column as `Decimal128(38, 0)`, so
   `170141183460469231731687303715884105727` (39 digits) fails with "parse
@@ -243,9 +254,12 @@ TestSchemaOpsShadowSchemaMode) hold what is fixed.
   A helper crate built once at 3 recovers part (6.0 s); find the remaining
   ~2 s of library code instantiated in the program (needs a profiler:
   `perf_event_paranoid` is 4) before choosing.
-- [ ] **`to tsv` does not escape a tab in a value** (2026-11-07): `a<TAB>b`
+- [x] **`to tsv` does not escape a tab in a value** (2026-11-07): `a<TAB>b`
   in a cell comes out as one more column, exit 0. Exec and generated Go;
-  the DuckDB `COPY` matches it (no quoting). Fail loudly or escape.
+  the DuckDB `COPY` matches it (no quoting). Fail loudly or escape. FIXED
+  2026-12-12, loudly, in every lane: `ssql.TSVCellError` (exec, record,
+  typed), a COPY guard over `COLUMNS(*)` (DuckDB; keeps order, ~13% on
+  3 M rows), a batch check (rust); `TestTSVRefusesWhatItCannotHold`.
 - [ ] **Rust:** a declared time in a pipeline zone other than UTC is
   refused (DataFusion reads a time with no offset as UTC).
 - [ ] **Matrix reach** (DFC163 §7.6: it caught one of §1's seven bugs

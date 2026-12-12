@@ -256,8 +256,9 @@ func ReadDelimSafeFromReader[T any](r io.Reader, opts ...DelimOption) iter.Seq2[
 
 // WriteDelim writes a sequence of T as delimited text. The header row
 // is taken from struct field names (or `ssql:"name"` / `csv:"name"`
-// tags). Fields are written with no quoting — values containing the
-// delimiter or a newline will produce an unparseable file.
+// tags). Fields are written with no quoting, so a value holding the
+// delimiter or a line break is an error ([ssql.TSVCellError]), not a row
+// with extra columns.
 func WriteDelim[T any](seq iter.Seq[T], filename string, opts ...DelimOption) error {
 	f, err := os.Create(filename)
 	if err != nil {
@@ -284,7 +285,7 @@ func WriteDelimToWriter[T any](seq iter.Seq[T], w io.Writer, opts ...DelimOption
 		for i, enc := range schema.encoders {
 			row[i] = enc(p)
 		}
-		if err := writeDelimRow(bw, row, o.delim); err != nil {
+		if err := writeDelimRow(bw, row, schema.header, o.delim); err != nil {
 			return err
 		}
 	}
@@ -292,6 +293,11 @@ func WriteDelimToWriter[T any](seq iter.Seq[T], w io.Writer, opts ...DelimOption
 }
 
 func writeDelimHeader(w *bufio.Writer, header []string, delim byte) error {
+	for _, h := range header {
+		if err := ssql.TSVCellError(h, h, rune(delim)); err != nil {
+			return err
+		}
+	}
 	for i, h := range header {
 		if i > 0 {
 			if err := w.WriteByte(delim); err != nil {
@@ -305,8 +311,13 @@ func writeDelimHeader(w *bufio.Writer, header []string, delim byte) error {
 	return w.WriteByte('\n')
 }
 
-func writeDelimRow(w *bufio.Writer, row []string, delim byte) error {
+// writeDelimRow writes one row; a cell holding the delimiter or a line
+// break is refused (header names the column in the error).
+func writeDelimRow(w *bufio.Writer, row, header []string, delim byte) error {
 	for i, f := range row {
+		if strings.IndexByte(f, delim) >= 0 || strings.IndexByte(f, '\n') >= 0 || strings.IndexByte(f, '\r') >= 0 {
+			return ssql.TSVCellError(header[i], f, rune(delim))
+		}
 		if i > 0 {
 			if err := w.WriteByte(delim); err != nil {
 				return err
@@ -484,7 +495,7 @@ func (s Stream[T]) WriteDelimToWriter(w io.Writer, opts ...DelimOption) error {
 				for j, enc := range schema.encoders {
 					row[j] = enc(p)
 				}
-				if err := writeDelimRow(sbw, row, delim); err != nil {
+				if err := writeDelimRow(sbw, row, schema.header, delim); err != nil {
 					errs[i] = err
 					return
 				}

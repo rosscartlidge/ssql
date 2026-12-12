@@ -572,11 +572,17 @@ type DisplayOptions struct {
 }
 func DisplayTableOpts(w io.Writer, records iter.Seq[Record], o DisplayOptions)
 func WriteMarkdownOpts(w io.Writer, records iter.Seq[Record], o DisplayOptions) error
-type TSVConfig struct { Separator rune; TimeFormat string }
+type TSVConfig struct { Separator rune; TimeFormat string; Fields []string } // Fields: the header even for no rows
 func WriteTSVOpts(records iter.Seq[Record], filename string, cfg TSVConfig) error
 func WriteTSVOptsToWriter(records iter.Seq[Record], w io.Writer, cfg TSVConfig) error
+func TSVCellError(column, value string, sep rune) error // nil, or the error for a value holding sep or a line break
 func CSVConfigWithTimeFormat(pattern string) CSVConfig
 ```
+
+TSV has no quoting, so the TSV writers (and `typed.WriteDelim`) refuse a
+value or column name holding the separator or a line break with
+`TSVCellError`'s error, which names the column: the row would otherwise
+gain columns. Write CSV for such data.
 
 ### Filter types
 

@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // DetectTSVSeparator detects the field separator from a TSV header line.
@@ -185,7 +186,41 @@ func WriteTSVToWriterWithSeparator(records iter.Seq[Record], w io.Writer, sep ru
 type TSVConfig struct {
 	Separator  rune
 	TimeFormat string
+	// Fields is the column list, in order. Given, the header is written
+	// even when there are no rows (`to tsv` passes the stream's _schema
+	// fields); nil takes the columns from the first record.
+	Fields []string
 }
+
+// TSVCellError reports a value a TSV file cannot hold: one with the
+// separator or a line break in it. TSV has no quoting, so such a value
+// would split the row into more columns (or rows) than the header names;
+// until 2026-12-12 it did, exit 0. Every lane refuses it. column is the
+// column's name; for a column NAME holding one, value is the name itself.
+func TSVCellError(column, value string, sep rune) error {
+	i := strings.IndexFunc(value, func(r rune) bool { return r == sep || r == '\n' || r == '\r' })
+	if i < 0 {
+		return nil
+	}
+	what, esc := "a line break", `\n`
+	if r, _ := utf8.DecodeRuneInString(value[i:]); r == sep {
+		what, esc = fmt.Sprintf("the separator %q", sep), string(sep)
+		if sep == '\t' {
+			what, esc = "a tab", `\t`
+		}
+	} else if r == '\r' {
+		esc = `\r`
+	}
+	shown := value
+	if len(shown) > 40 {
+		shown = shown[:40] + "…"
+	}
+	return fmt.Errorf("to tsv: column %q has a value holding %s (%q); TSV has no quoting, so the row would gain columns — write CSV instead (to csv), or take it out first: update -set-expr %s 'replace(%s, \"%s\", \" \")'",
+		column, what, shown, column, column, esc)
+}
+
+// tsvBadChars is the set TSVCellError looks for, for a fast first test.
+func tsvBadChars(sep rune) string { return string(sep) + "\n\r" }
 
 // WriteTSVOpts writes records to a file per the config.
 func WriteTSVOpts(records iter.Seq[Record], filename string, cfg TSVConfig) error {
@@ -207,20 +242,34 @@ func WriteTSVOptsToWriter(records iter.Seq[Record], w io.Writer, cfg TSVConfig) 
 	defer buf.Flush()
 
 	sepStr := string(sep)
-	var fields []string
+	bad := tsvBadChars(sep)
+	fields := cfg.Fields
 	headerWritten := false
+	writeHeader := func() error {
+		for _, f := range fields {
+			if strings.ContainsAny(f, bad) {
+				return TSVCellError(f, f, sep)
+			}
+		}
+		if _, err := buf.WriteString(strings.Join(fields, sepStr)); err != nil {
+			return err
+		}
+		headerWritten = true
+		return buf.WriteByte('\n')
+	}
+	if fields != nil {
+		if err := writeHeader(); err != nil {
+			return err
+		}
+	}
 
 	for record := range records {
 		if !headerWritten {
-			// Get fields from first record and write header
+			// No column list given: the first record's fields
 			fields = record.Keys()
-			if _, err := buf.WriteString(strings.Join(fields, sepStr)); err != nil {
+			if err := writeHeader(); err != nil {
 				return err
 			}
-			if err := buf.WriteByte('\n'); err != nil {
-				return err
-			}
-			headerWritten = true
 		}
 
 		// Write values in field order
@@ -231,7 +280,11 @@ func WriteTSVOptsToWriter(records iter.Seq[Record], w io.Writer, cfg TSVConfig) 
 				}
 			}
 			val, _ := Get[any](record, field)
-			if _, err := buf.WriteString(formatTSVValue(val, cfg.TimeFormat)); err != nil {
+			cell := formatTSVValue(val, cfg.TimeFormat)
+			if strings.ContainsAny(cell, bad) {
+				return TSVCellError(field, cell, sep)
+			}
+			if _, err := buf.WriteString(cell); err != nil {
 				return err
 			}
 		}

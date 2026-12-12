@@ -2,6 +2,7 @@ package commands
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -65,7 +66,28 @@ func sqlCopySink(q *sqlQuery) error {
 	}
 	sqlNeedsZone = true
 	q.copyTo = "TO " + quoteSQLString(file) + " (" + strings.Join(opts, ", ") + ")"
+	if kind == "tsv" {
+		q.copyGuard = tsvCopyGuard(what, q.sinkOp)
+	}
 	return nil
+}
+
+// tsvCopyGuard is the WHERE that makes DuckDB's COPY refuse a value TSV
+// cannot hold (the separator or a line break: it quotes nothing, so the
+// row would gain columns), as exec and generated Go refuse it with
+// ssql.TSVCellError. COLUMNS(*) applies the test to every column; error()
+// raises it.
+func tsvCopyGuard(what string, op *lib.Op) string {
+	sep, ok := op.Str("separator")
+	if !ok || sep == "" {
+		sep = "\t"
+	}
+	class := `\n\r\t`
+	if sep != "\t" {
+		class = `\n\r` + regexp.QuoteMeta(sep)
+	}
+	msg := what + ": a value holds the separator or a line break, and TSV has no quoting, so the row would gain columns — write CSV instead (to csv), or replace it first with update -set-expr"
+	return "(COLUMNS(*)::VARCHAR IS NULL OR NOT regexp_matches(COLUMNS(*)::VARCHAR, " + quoteSQLString("["+class+"]") + ") OR error(" + quoteSQLString(msg) + "))"
 }
 
 // sqlCopyOptions is the option list of DuckDB's COPY for a sink.
@@ -174,6 +196,51 @@ const rustWriteBatches = `    let mut stream = df.execute_stream().await?;
     }
 `
 
+// rustWriteTSVBatches writes the batches as rustWriteBatches does, each
+// checked first by rustTSVCheck's closure.
+const rustWriteTSVBatches = `    let mut stream = df.execute_stream().await?;
+    while let Some(batch) = futures::StreamExt::next(&mut stream).await {
+        let batch = batch?;
+        tsv_check(&batch)?;
+        w.write(&batch)?;
+    }
+`
+
+// rustTSVCheck is the Rust that refuses a value (or a column name) TSV
+// cannot hold: the separator or a line break. Arrow's writer quotes
+// nothing under QuoteStyle::Never, so the row would gain columns; exec and
+// generated Go refuse it with ssql.TSVCellError, DuckDB with tsvCopyGuard.
+// Only text columns can hold one.
+func rustTSVCheck(sep byte) string {
+	return `    use datafusion::arrow::datatypes::DataType as TsvType;
+    let tsv_bad = |c: char| c == ` + rustChar(sep) + ` || c == '\n' || c == '\r';
+    let tsv_err = |col: &str, v: &str| datafusion::error::DataFusionError::Execution(format!("to tsv: column {col:?} has a value holding the separator or a line break ({v:?}); TSV has no quoting, so the row would gain columns — write CSV instead (to csv), or replace it first with update -set-expr"));
+    let tsv_check_names = |s: &datafusion::arrow::datatypes::Schema| -> Result<()> {
+        for f in s.fields() {
+            if f.name().contains(tsv_bad) {
+                return Err(tsv_err(f.name(), f.name()));
+            }
+        }
+        Ok(())
+    };
+    let tsv_check = |batch: &datafusion::arrow::record_batch::RecordBatch| -> Result<()> {
+        for (i, col) in batch.columns().iter().enumerate() {
+            if !matches!(col.data_type(), TsvType::Utf8 | TsvType::LargeUtf8 | TsvType::Utf8View) {
+                continue;
+            }
+            let text = datafusion::arrow::compute::cast(col, &TsvType::Utf8)?;
+            let text = text.as_any().downcast_ref::<datafusion::arrow::array::StringArray>().expect("a Utf8 array");
+            for v in text.iter().flatten() {
+                if v.contains(tsv_bad) {
+                    return Err(tsv_err(batch.schema().field(i).name(), v));
+                }
+            }
+        }
+        Ok(())
+    };
+`
+}
+
 // rustCSVSink is the Rust that writes the DataFrame as CSV, or as TSV
 // (tab or -separator, nothing quoted, as `to tsv` writes), to file or to
 // stdout. The header goes out before the first batch, so a result with no
@@ -199,8 +266,21 @@ func rustCSVSink(kind, file string, op *lib.Op) string {
 	}
 	b.WriteString(";\n")
 	rustSinkWriter(&b, file, "")
-	b.WriteString("    w.write(&datafusion::arrow::record_batch::RecordBatch::new_empty(schema))?;\n")
-	b.WriteString(rustWriteBatches)
+	if kind == "tsv" {
+		sep := "\t"
+		if op != nil {
+			if s, ok := op.Str("separator"); ok {
+				sep = s
+			}
+		}
+		b.WriteString(rustTSVCheck(sep[0]))
+		b.WriteString("    tsv_check_names(&schema)?;\n")
+		b.WriteString("    w.write(&datafusion::arrow::record_batch::RecordBatch::new_empty(schema))?;\n")
+		b.WriteString(rustWriteTSVBatches)
+	} else {
+		b.WriteString("    w.write(&datafusion::arrow::record_batch::RecordBatch::new_empty(schema))?;\n")
+		b.WriteString(rustWriteBatches)
+	}
 	b.WriteString("    std::io::Write::flush(&mut w.into_inner())?;\n")
 	return b.String()
 }
@@ -249,3 +329,7 @@ func rustByte(c byte) string {
 	}
 	return fmt.Sprintf(`b'\x%02x'`, c)
 }
+
+// rustChar spells an ASCII byte as a Rust char literal (rustByte without
+// the b).
+func rustChar(c byte) string { return strings.TrimPrefix(rustByte(c), "b") }

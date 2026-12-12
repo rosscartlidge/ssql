@@ -198,7 +198,10 @@ Same struct-tag mapping as `ReadCSV`; same `Stream[T]` per-shard buffer
 sink; same fail-fast `*ReadError` contract. **Differs from `ReadCSV` only in that fields are split on a
 single byte with no quote/escape handling — embedded delimiters or
 newlines produce wrong rows.** Use this when your data is clean
-delimited text; use `ReadCSV` for RFC-4180-correct parsing.
+delimited text; use `ReadCSV` for RFC-4180-correct parsing. The writers
+refuse a value (or a column name) holding the delimiter or a line break
+with an error naming the column (`ssql.TSVCellError`), because without
+quoting it would split the row; write CSV for such data.
 
 The parallel reader (`ReadDelimParallel`) does zero-copy field
 strings (each row's strings alias into the file's mmap'd bytes via

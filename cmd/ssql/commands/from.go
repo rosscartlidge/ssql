@@ -758,6 +758,10 @@ func fieldTypeMap(typeOverrides map[string]string) (map[string]ssql.FieldType, e
 // writeWithInferredSchemaOptions configures writeWithInferredSchema behavior
 type writeWithInferredSchemaOptions struct {
 	fieldOrder []string
+	// knownTypes types fieldOrder's columns when there are no rows to type
+	// them from (a range's column is always an int); a column it leaves
+	// out is "any".
+	knownTypes map[string]string
 	sampleRate int       // For audio data (0 means not audio)
 	w          io.Writer // destination; nil means os.Stdout
 }
@@ -820,7 +824,29 @@ func writeWithInferredSchema(records iter.Seq[ssql.Record], opts ...writeWithInf
 		}
 	}
 	if len(sample) == 0 {
-		return nil // no records - nothing to write
+		if len(options.fieldOrder) == 0 {
+			return nil // no records and no header: nothing to describe
+		}
+		// A CSV or TSV with a header and no rows still names its columns:
+		// write them, with no rows, so the stages after it check their
+		// fields and a sink writes the header. Their types are unknown
+		// ("any"), as schema mode predicts them. Until 2026-12-12 nothing
+		// was written, so `from header-only.csv | update -set-expr d 'nope'`
+		// exited 0 and `to csv` wrote an empty file.
+		schema := lib.NewSchema()
+		for _, f := range options.fieldOrder {
+			t := options.knownTypes[f]
+			if t == "" {
+				t = "any"
+			}
+			schema.AddField(f, t)
+		}
+		schema.TZ = ssql.StreamZoneName()
+		var w io.Writer = os.Stdout
+		if options.w != nil {
+			w = options.w
+		}
+		return lib.WriteJSONLWithSchemaOrdered(w, schema, func(func(ssql.Record) bool) {})
 	}
 
 	var schema *lib.Schema

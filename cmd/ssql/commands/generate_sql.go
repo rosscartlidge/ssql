@@ -255,6 +255,7 @@ type sqlQuery struct {
 	sink         []string    // the `to` stage's arguments (table, csv, parquet FILE, …); nil: none seen
 	sinkOp       *lib.Op     // the `to` stage's Op, which says what file it writes (stampSinkFile)
 	copyTo       string      // `TO 'file' (options)` when the statement writes a file (sqlCopySink)
+	copyGuard    string      // a WHERE over the result's columns that raises an error (to tsv: tsvCopyGuard)
 }
 
 // sqlHatch is a sqlOnly layer's structure: what it does to the rows of
@@ -3493,7 +3494,13 @@ func renderSQL(q *sqlQuery) string {
 	renderPGPrologue(&sb)
 
 	if q.copyTo != "" {
-		sb.WriteString("COPY (\n" + renderSelect(q) + "\n) " + q.copyTo + "\n;\n")
+		body := renderSelect(q)
+		if q.copyGuard != "" {
+			// A filter over a subquery keeps its rows' order on DuckDB
+			// (its Order Preservation page: WHERE and subqueries).
+			body = "SELECT *\nFROM (\n" + body + "\n) __copy\nWHERE " + q.copyGuard
+		}
+		sb.WriteString("COPY (\n" + body + "\n) " + q.copyTo + "\n;\n")
 		return sb.String()
 	}
 	sb.WriteString(renderSelect(q))

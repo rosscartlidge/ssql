@@ -181,7 +181,7 @@ func executeFromRange(o rangeOpts, generate, records bool) error {
 	if shouldGenerate(generate) {
 		return generateFromRangeCode(o)
 	}
-	return writeWithInferredSchema(ssql.RangeRecords(o.start, o.step, o.count, o.field), writeWithInferredSchemaOptions{fieldOrder: []string{o.field}})
+	return writeWithInferredSchema(ssql.RangeRecords(o.start, o.step, o.count, o.field), writeWithInferredSchemaOptions{fieldOrder: []string{o.field}, knownTypes: map[string]string{o.field: "int"}})
 }
 
 // generateFromRangeCode emits the source fragment. count, start and

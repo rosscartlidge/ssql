@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`to tsv` refuses a value it cannot hold.** TSV has no quoting, so a
+  value with the separator (a tab, or the `-separator` character) or a
+  line break in it split its row into extra columns, exit 0, in every
+  lane. Exec, generated Go, DuckDB's `COPY` and `generate rust` now
+  stop with an error naming the column, and say to write CSV or to
+  replace the character first. A column name holding one is refused
+  too. `ssql.TSVCellError` is the check; `ssql.TSVConfig` gains
+  `Fields`.
+- **A CSV or TSV with a header and no rows describes its columns.** It
+  wrote nothing, not even a `_schema` line, so no stage after it checked
+  a field (`update -set-expr d 'nope'` exited 0) and `to csv` wrote an
+  empty file. It now writes the `_schema` line (types `any`, as schema
+  mode predicts them) and no rows.
+- **`to tsv` writes the header when there are no rows**, as `to csv`
+  does, in exec and in generated typed programs. (A generated record
+  program that does not know its columns still writes nothing.)
+
 ## [4.148.7] - 2026-12-08
 
 ### Fixed

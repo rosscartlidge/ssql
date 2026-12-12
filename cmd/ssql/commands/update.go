@@ -522,6 +522,19 @@ func RegisterUpdate(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 								outputSchema.AddField(f, lib.InferTypeString(v))
 							}
 						}
+					} else {
+						// No rows to type them from (a header-only source,
+						// a range of 0): the expression's static type, as
+						// schema mode gives it, not the provisional string.
+						for _, clause := range clauses {
+							for _, upd := range clause.updates {
+								if upd.isExpr {
+									if t := exprStaticWireType(upd.expr, schemaAndRecords.Schema); t != "" {
+										outputSchema.AddField(upd.field, t)
+									}
+								}
+							}
+						}
 					}
 					updated = func(yield func(ssql.Record) bool) {
 						defer stop()
