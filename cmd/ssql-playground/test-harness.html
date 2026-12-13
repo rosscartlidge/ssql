@@ -56,6 +56,39 @@ async function run() {
     const output = () => doc.getElementById('output').textContent;
     const label = () => doc.getElementById('outputLabel').textContent;
 
+    // 00. A first visit shows what ssql does, not a bare table: the
+    //     default pipeline joins, groups and sorts, and has already run.
+    {
+        let first = '';
+        for (let i = 0; i < 100; i++) { first = output(); if (first.includes('platinum')) break; await new Promise(r => setTimeout(r, 50)); }
+        record("default-pipeline-joins-and-groups", /\| ssql join customers\.csv/.test(ta.value) && /\| ssql group-by tier/.test(ta.value), ta.value);
+        record("default-pipeline-ran-on-load",
+            /platinum\s+4867\s+7\s+695\.29/.test(first) && first.indexOf('platinum') < first.indexOf('bronze'),
+            first.slice(0, 300));
+    }
+
+    // 0. The way on from the page (a visitor from a link has no other):
+    //    GitHub, install, docs, why and performance, near the top, each
+    //    opening in a new tab so the playground stays.
+    {
+        const want = {
+            'GitHub': 'https://github.com/rosscartlidge/ssql',
+            'Install': 'https://github.com/rosscartlidge/ssql/blob/main/doc/install.md',
+            'Ten-minute codelab': 'https://github.com/rosscartlidge/ssql/blob/main/doc/cli-codelab.md',
+            'Why ssql': 'https://github.com/rosscartlidge/ssql#why-this-and-not-a-database-jq-or-pandas',
+            'Performance': 'https://github.com/rosscartlidge/ssql/blob/main/doc/performance.md',
+        };
+        const links = [...doc.querySelectorAll('#siteLinks a')];
+        const got = Object.fromEntries(links.map(a => [a.textContent.trim(), a.getAttribute('href')]));
+        const bad = Object.keys(want).filter(k => got[k] !== want[k]);
+        record("site-links", links.length && !bad.length, 'missing or wrong: ' + bad.join(', ') + ' got ' + JSON.stringify(got));
+        record("site-links-new-tab", links.length && links.every(a => a.target === '_blank' && /noopener/.test(a.rel)),
+            links.map(a => a.target + '/' + a.rel).join(' '));
+        const bar = doc.getElementById('siteLinks');
+        record("site-links-above-the-pipeline", !!bar && !!(bar.compareDocumentPosition(ta) & w.Node.DOCUMENT_POSITION_FOLLOWING),
+            bar ? 'bar after the pipeline box' : 'no bar');
+    }
+
     // 1. Caret at end of "-sum salary" in a mid-pipeline group-by stage.
     const p1 = "ssql from employees.csv\n| ssql group-by dept -sum salary";
     ta.value = p1; ta.selectionStart = ta.selectionEnd = p1.length;
@@ -638,7 +671,7 @@ async function run() {
     if (await waitReady(w4)) {
         const n4 = w4.document.getElementById('wsNote').textContent;
         record("workspace-bad-name-refused",
-            n4.includes("nothing was loaded") && n4.includes("../etc/passwd.csv") && w4.document.getElementById('pipeline').value.includes("ssql from employees.csv\n"),
+            n4.includes("nothing was loaded") && n4.includes("../etc/passwd.csv") && w4.document.getElementById('pipeline').value.includes("| ssql join customers.csv"),
             "note: " + n4 + " :: pipeline: " + w4.document.getElementById('pipeline').value.slice(0, 40));
     } else {
         record("workspace-bad-name-refused", false, "bad workspace iframe never ready");

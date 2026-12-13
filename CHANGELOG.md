@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Playground: a links bar under the heading (GitHub, Install, the ten-minute codelab, Why ssql, Performance; each opens in a new tab) and a one-line description of what ssql is. A first visit now shows a join, a grouped aggregate, an expression and a sort, already run, where it used to show `ssql from employees.csv | ssql to table` waiting for Run.
+
 ## [4.148.10] - 2026-12-14
 
 ### Fixed
