@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.148.9] - 2026-12-13
+
 ### Security
 
 - **`ssql serve` could be driven by any web page its user visited.**
