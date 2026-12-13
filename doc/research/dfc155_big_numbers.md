@@ -2,7 +2,7 @@
 
 Reference: DFC155
 Created: 2026-10-22
-Last modified: 2026-10-27
+Last modified: 2026-12-14
 
 [Back to Index](./README.md)
 
@@ -662,6 +662,11 @@ is the one real cost, ~30 ns per comparison in every expression.
   from ssql's float64).
 - The browser (`to explore`, the playground, `JSON.parse`) rounds past
   2^53 for int64 today and int128 alike; a string form is a follow-up.
+  Done 2026-12-14: the explore page parses rows with `ssqlParseJSON`,
+  which keeps a number a double cannot hold as its text (an
+  `SsqlBigNum` that displays as the text, sorts exactly and is written
+  back to the engine as the same bare number through `JSON.rawJSON`);
+  the page's own data travels as a JSON string, not a JS literal.
 - An exec test's own fixture is not the corpus's: the Parquet subtest
   expected the three-row sum of `wide.csv` from a two-row file.
 
@@ -858,6 +863,6 @@ HEAD vs branch: GroupBySum 187–201 → 183–205 ms, NumericSum 3.4–3.7 →
 
 ### 8.7 Not done, recorded in TODO
 
-The browser past 2^53 units; a float-typed `-param` beside a decimal in
+The browser past 2^53 units (fixed 2026-12-14, §8.6); a float-typed `-param` beside a decimal in
 SQL; the DataFusion and Postgres forms unverified; `in` as for int128;
 Decimal256 for a precision past 38.

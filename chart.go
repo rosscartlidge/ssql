@@ -2891,7 +2891,7 @@ func generateExploreHTML(records []Record, chartData ChartData, config ExploreCo
 	tmpl := template.Must(template.New("explore").Parse(exploreHTMLTemplate))
 	templateData := struct {
 		Title        string
-		DataJSON     template.JS
+		DataJSON     string // a JS string literal for ssqlParseJSON, never a JS literal: that rounds past 2^53
 		SchemaJSON   template.JS
 		ConfigJSON   template.JS
 		Theme        string
@@ -2904,7 +2904,7 @@ func generateExploreHTML(records []Record, chartData ChartData, config ExploreCo
 		Version      string
 	}{
 		Title:        config.Title,
-		DataJSON:     template.JS(dataJSON),
+		DataJSON:     string(dataJSON),
 		SchemaJSON:   template.JS(schemaJSON),
 		ConfigJSON:   template.JS(configJSON),
 		Theme:        config.Theme,
@@ -3165,10 +3165,83 @@ const exploreHTMLTemplate = `<!DOCTYPE html>
 
     {{if .WasmEnabled}}<script>{{.SsqlUIJS}}</script><script>{{.SsqlVizJS}}</script>{{end}}
     <script>
-        // Data from the pipeline. Null-coalesce: Go marshals a
-        // zero-record slice as null, and DATA.length on null killed the
-        // whole React app on the empty workspace page.
-        const DATA = ({{.DataJSON}}) || [];
+        // Numbers a double cannot hold (DFC155 §7/§8 follow-up). ssql
+        // writes an int64 past 2^53, an int128 or a long decimal as a
+        // bare JSON number, and JSON.parse rounded it: the grid showed
+        // the wrong digits and the rows handed back to the engine
+        // carried them, so a where on the exact value found nothing.
+        // ssqlParseJSON keeps such a number as an SsqlBigNum holding
+        // its text: it displays as that text, compares by value, and
+        // JSON.stringify writes it back as the same bare number. A
+        // number that a double holds (every one whose shortest form
+        // denotes the same value) stays a plain number.
+        class SsqlBigNum {
+            constructor(s) { this.s = s; }
+            toString() { return this.s; }
+            valueOf() { return Number(this.s); }
+            toJSON() { return JSON.rawJSON(this.s); }
+        }
+        // value = sign digits × 10^exp, with no leading or trailing
+        // zeros in digits: two spellings of one value share the key.
+        function ssqlNumKey(s) {
+            const m = /^(-?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(s);
+            if (!m) return s;
+            const frac = m[3] || '';
+            let digits = (m[2] + frac).replace(/^0+/, '');
+            if (!digits) return '0';
+            let exp = parseInt(m[4] || '0', 10) - frac.length;
+            const zeros = digits.length - digits.replace(/0+$/, '').length;
+            digits = digits.slice(0, digits.length - zeros);
+            return m[1] + digits + 'e' + (exp + zeros);
+        }
+        // JSON.rawJSON and the reviver's source text (Chrome 114,
+        // Firefox 135, Safari 18.4); without them numbers round as
+        // they always did, and the console says so once.
+        const ssqlLosslessJSON = typeof JSON.rawJSON === 'function' && (() => {
+            let ok = false;
+            JSON.parse('1', (k, v, ctx) => { ok = !!ctx && ctx.source === '1'; return v; });
+            return ok;
+        })();
+        if (!ssqlLosslessJSON) console.warn('ssql: this browser rounds numbers past 2^53 (no JSON source-text access)');
+        function ssqlParseJSON(text) {
+            if (!ssqlLosslessJSON) return JSON.parse(text);
+            return JSON.parse(text, (k, v, ctx) => {
+                // 15 characters hold at most 15 significant digits,
+                // which a double always round-trips.
+                if (typeof v !== 'number' || ctx.source.length <= 15) return v;
+                return ssqlNumKey(ctx.source) === ssqlNumKey(String(v)) ? v : new SsqlBigNum(ctx.source);
+            });
+        }
+        // Numeric for chart axes and type guesses: a wide number is a
+        // number there, and a plotted point needs no more than a double.
+        function ssqlIsNum(v) { return typeof v === 'number' || v instanceof SsqlBigNum; }
+        function ssqlPlain(v) { return v instanceof SsqlBigNum ? Number(v.s) : v; }
+        // Rows for a renderer that does arithmetic or typeof checks.
+        function ssqlPlainRows(rows) {
+            const wide = rows.some(r => Object.values(r).some(v => v instanceof SsqlBigNum));
+            if (!wide) return rows;
+            return rows.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, ssqlPlain(v)])));
+        }
+        // Exact ordering for a column holding wide numbers: integers by
+        // BigInt, anything else by value.
+        function ssqlCompareWide(a, b) {
+            if (a == null || b == null) return (a == null) - (b == null);
+            const sa = String(a), sb = String(b);
+            if (/^-?\d+$/.test(sa) && /^-?\d+$/.test(sb)) {
+                const x = BigInt(sa), y = BigInt(sb);
+                return x < y ? -1 : x > y ? 1 : 0;
+            }
+            const x = Number(a), y = Number(b);
+            return x < y ? -1 : x > y ? 1 : 0;
+        }
+        window.ssqlParseJSON = ssqlParseJSON; // exposed for e2e harnesses
+
+        // Data from the pipeline, as JSON text so the parse above sees
+        // every digit (a JS literal rounds at compile time).
+        // Null-coalesce: Go marshals a zero-record slice as null, and
+        // DATA.length on null killed the whole React app on the empty
+        // workspace page.
+        const DATA = ssqlParseJSON({{.DataJSON}}) || [];
         const SCHEMA = ({{.SchemaJSON}}) || {};
         const CONFIG = {{.ConfigJSON}};
 
@@ -3296,7 +3369,7 @@ const exploreHTMLTemplate = `<!DOCTYPE html>
                         const out = [];
                         for (const line of payload.split('\n')) {
                             const t = line.trim();
-                            if (t.startsWith('{') && !t.startsWith('{"_schema"')) out.push(JSON.parse(t));
+                            if (t.startsWith('{') && !t.startsWith('{"_schema"')) out.push(ssqlParseJSON(t));
                         }
                         return out;
                     }
@@ -3496,7 +3569,7 @@ const exploreHTMLTemplate = `<!DOCTYPE html>
             const rows = [];
             for (const line of res.stdout.split('\n')) {
                 const t = line.trim();
-                if (t.startsWith('{') && !t.startsWith('{"_schema"')) rows.push(JSON.parse(t));
+                if (t.startsWith('{') && !t.startsWith('{"_schema"')) rows.push(ssqlParseJSON(t));
             }
             if (window.exploreSetRows) window.exploreSetRows(rows);
             // Renderer registry (DFC119): decoded sink config goes to
@@ -3504,7 +3577,7 @@ const exploreHTMLTemplate = `<!DOCTYPE html>
             // a declaration plus one registration, never an edit here.
             if (sinkCfg) {
                 const render = (window.exploreRenderers || {})[sinkCfg._sink];
-                if (render) render(sinkCfg, rows);
+                if (render) render(sinkCfg, ssqlPlainRows(rows));
                 else showOutput({ stdout: '', stderr: 'no renderer registered for display sink "' + sinkCfg._sink + '"', exitCode: 1 }, 'Display sink');
             }
             showCreatedFiles();
@@ -4019,6 +4092,10 @@ const exploreHTMLTemplate = `<!DOCTYPE html>
             const columnDefs = useMemo(() => {
                 if (!displayData || displayData.length === 0) return [];
                 const fields = Object.keys(displayData[0]);
+                // A column holding a wide number shows its text and
+                // sorts exactly; the grid's type inference would call
+                // it an object.
+                const wide = new Set(fields.filter(f => displayData.some(r => r[f] instanceof SsqlBigNum)));
                 return fields.map(field => ({
                     field: field,
                     headerName: field,
@@ -4026,7 +4103,13 @@ const exploreHTMLTemplate = `<!DOCTYPE html>
                     filter: true,
                     resizable: true,
                     minWidth: 100,
-                    flex: 1
+                    flex: 1,
+                    ...(wide.has(field) ? {
+                        cellDataType: false,
+                        valueFormatter: p => p.value == null ? '' : String(p.value),
+                        filterValueGetter: p => { const v = p.data[field]; return v == null ? null : String(v); },
+                        comparator: ssqlCompareWide,
+                    } : {})
                 }));
             }, [displayData]);
 
@@ -4133,14 +4216,14 @@ const exploreHTMLTemplate = `<!DOCTYPE html>
                         setDisplayData(rows);
                         if (rows.length > 0) {
                             const rf = Object.keys(rows[0]);
-                            const numR = rf.filter(f => typeof rows[0][f] === 'number');
+                            const numR = rf.filter(f => ssqlIsNum(rows[0][f]));
                             // Axis guess (Ross's rule): x = first string
                             // field, y = first numeric; ALL-numeric data
                             // takes the first two numerics — never the
                             // same field on both axes (the old fallback
                             // charted salary vs salary).
                             let fx = xFieldRef.current, fy = yFieldRef.current;
-                            const nonNum = rf.filter(f => typeof rows[0][f] !== 'number');
+                            const nonNum = rf.filter(f => !ssqlIsNum(rows[0][f]));
                             if (!rf.includes(fx)) {
                                 fx = nonNum[0] || numR[0] || rf[0] || '';
                                 setXField(fx);
@@ -4203,9 +4286,9 @@ const exploreHTMLTemplate = `<!DOCTYPE html>
                 if (!chartRef.current || !displayData || displayData.length === 0) return;
                 if (animateModeRef.current) return; // an animation owns the div
 
-                const xValues = displayData.map(row => row[xField]);
+                const xValues = displayData.map(row => ssqlPlain(row[xField]));
                 const yValues = displayData.map(row => {
-                    const val = row[yField];
+                    const val = ssqlPlain(row[yField]);
                     return typeof val === 'number' ? val : parseFloat(val) || 0;
                 });
 

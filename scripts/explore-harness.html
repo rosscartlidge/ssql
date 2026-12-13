@@ -64,6 +64,54 @@ async function run() {
             r => r.length === 2);
     }
 
+    // Numbers a double cannot hold (DFC155 §7/§8 follow-up): JSON.parse
+    // rounded an int64 or int128 past 2^53, and a decimal past ~15
+    // digits, both on screen and in the rows the page hands back to the
+    // engine. They must survive the parse, a round trip through the
+    // engine, and arithmetic in it; everything else stays a number.
+    {
+        const tryBig = (name, f) => {
+            try { const [ok, detail] = f(); rec(name, ok, detail); }
+            catch (e) { rec(name, false, String(e)); }
+        };
+        const parse = (t) => w.ssqlParseJSON(t);
+        tryBig("big-parse-int64", () => {
+            const v = parse('{"id":9007199254740993}').id;
+            return [String(v) === '9007199254740993', String(v)];
+        });
+        tryBig("big-parse-int128", () => {
+            const v = parse('{"id":-123456789012345678901234567}').id;
+            return [String(v) === '-123456789012345678901234567', String(v)];
+        });
+        tryBig("big-parse-decimal", () => {
+            const v = parse('{"d":12345678901234567.89}').d;
+            return [String(v) === '12345678901234567.89', String(v)];
+        });
+        tryBig("big-parse-leaves-small-numbers", () => {
+            const r = parse('{"a":1.5,"b":3,"c":1.10,"d":0.30000000000000004,"e":-0,"f":1e-7,"g":9007199254740992}');
+            return [Object.values(r).every(v => typeof v === 'number'), JSON.stringify(r)];
+        });
+        tryBig("big-stringify-is-a-bare-number", () => {
+            const s = JSON.stringify(parse('{"id":9007199254740993,"n":"x"}'));
+            return [s === '{"id":9007199254740993,"n":"x"}', s];
+        });
+        const B = (ops) => w.ssqlEngine.pipeline(
+            parse('[{"k":"a","id":9007199254740993},{"k":"a","id":9007199254740995},{"k":"b","id":3}]'), ops);
+        tryBig("big-engine-where-exact", () => {
+            const r = B([{op:'where', field:'id', operator:'eq', value:'9007199254740993'}]);
+            return [r.length === 1 && String(r[0].id) === '9007199254740993', JSON.stringify(r)];
+        });
+        tryBig("big-engine-sort-exact", () => {
+            const r = B([{op:'sort', field:'id', desc:true}]);
+            return [r.map(x => String(x.id)).join() === '9007199254740995,9007199254740993,3', JSON.stringify(r)];
+        });
+        tryBig("big-engine-sum-exact", () => {
+            const r = B([{op:'group_by', groupFields:['k'], aggs:[{func:'sum', field:'id', alias:'t'}]}]);
+            const a = r.find(x => x.k === 'a');
+            return [a && String(a.t) === '18014398509481988', JSON.stringify(r)];
+        });
+    }
+
     // --- Pipeline bar (shared ssql-ui layer) ---
     try {
         const doc = w.document;
@@ -861,6 +909,41 @@ async function run() {
             " errs=" + errs5.join(" | ") +
             " status=" + w5.document.getElementById('status').textContent);
         f5.remove();
+
+        // The page's own data (embedded by Go) with wide numbers: the
+        // grid must show every digit, and the data.jsonl the bar runs
+        // against must carry them.
+        const fB = document.createElement('iframe');
+        fB.src = 'exp_big.html';
+        fB.style.cssText = 'width:1200px;height:600px;';
+        document.body.appendChild(fB);
+        await new Promise(r => fB.addEventListener('load', r, { once: true }));
+        const wB = fB.contentWindow;
+        for (let i = 0; i < 400; i++) { if (wB.ssqlEngine || wB.ssqlEngineError) break; await pause(50); }
+        let cellsB = [];
+        for (let i = 0; i < 100; i++) {
+            cellsB = [...wB.document.querySelectorAll('.ag-cell[col-id="id"]')].map(c => c.textContent.trim());
+            if (cellsB.length >= 4) break;
+            await pause(50);
+        }
+        rec("big-grid-shows-every-digit",
+            cellsB.includes('9007199254740993') && cellsB.includes('9007199254740992') && cellsB.includes('123456789012345678901234567'),
+            JSON.stringify(cellsB));
+        const amtB = [...wB.document.querySelectorAll('.ag-cell[col-id="amt"]')].map(c => c.textContent.trim());
+        rec("big-grid-shows-decimal-digits", amtB.includes('12345678901234567.89'), JSON.stringify(amtB));
+        wB.document.getElementById('pipeline').value = 'ssql from data.jsonl | ssql where -if id gt 9007199254740992';
+        await wB.exploreRunBar();
+        await settle();
+        let cellsB2 = [];
+        for (let i = 0; i < 100; i++) {
+            cellsB2 = [...wB.document.querySelectorAll('.ag-cell[col-id="id"]')].map(c => c.textContent.trim());
+            if (cellsB2.length === 2) break;
+            await pause(50);
+        }
+        rec("big-bar-filters-exactly",
+            cellsB2.length === 2 && cellsB2.includes('9007199254740993') && !cellsB2.includes('9007199254740992'),
+            JSON.stringify(cellsB2) + ' status=' + wB.document.getElementById('status').textContent);
+        fB.remove();
 
         // DFC119 Phase C: the ANIMATE ARTIFACT renders via the same
         // ssqlViz module as the workspace — one renderer, both worlds.

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `to explore`: numbers a double cannot hold (an int64 past 2^53, an int128, a decimal past about 15 digits) were rounded by the browser. The grid showed the wrong digits, and the rows the page handed back to the engine carried them, so a `where` on the exact value found nothing. The page now keeps such a number as its text: it shows every digit, sorts exactly and goes back to the engine as the same number. Charts still plot it as a double.
+
 ## [4.148.9] - 2026-12-13
 
 ### Security
