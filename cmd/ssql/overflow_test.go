@@ -53,8 +53,7 @@ func newDataFusionRows(t *testing.T, bin string, pipelines map[string]string) *d
 			// The pipelines were written for the Go lanes; one SQL cannot
 			// express (a limit -last without a sort) is the dialect's
 			// refusal in other words, as the rust lane logs it.
-			first, _, _ := strings.Cut(strings.TrimSpace(err.Error()), "\n")
-			t.Logf("rust: %s did not generate: %s", name, first)
+			t.Logf("rust: %s did not generate: %s", name, rustGenerateWhy(err.Error()))
 			continue
 		}
 		if refused != "" {

@@ -80,7 +80,19 @@ func rustLanePrepare(t *testing.T, bin string, repl *strings.Replacer) {
 		rustLane.hasFn = map[string]bool{}
 		var funcs []string
 		var names []string
+		skipped := 0
 		for _, c := range equivCases {
+			// A case the lane will not run is not rendered: runEquivCase
+			// skips the rust lane on the case's rust reason, else its
+			// duckdb one (no SQL translation at all). Rendering them anyway
+			// logged 26 translator refusals as "did not generate" (TODO,
+			// 2026-10-31; sorted out 2026-12-12: each one a case already
+			// skipped by design, none a bug). Every case that is rendered
+			// runs, so a generation failure fails its case (rustLaneRun).
+			if c.Skip["rust"] != "" || c.Skip["duckdb"] != "" {
+				skipped++
+				continue
+			}
 			var env []string
 			for _, e := range c.Env {
 				env = append(env, repl.Replace(e))
@@ -99,13 +111,25 @@ func rustLanePrepare(t *testing.T, bin string, repl *strings.Replacer) {
 			names = append(names, fn)
 			rustLane.hasFn[c.Name] = true
 		}
-		t.Logf("rust lane: %d cases rendered (%d refused by design, %d failed to generate)", len(funcs), len(rustLane.skips), len(rustLane.fails))
+		t.Logf("rust lane: %d cases rendered (%d skipped by the case, %d refused by design, %d failed to generate)", len(funcs), skipped, len(rustLane.skips), len(rustLane.fails))
 		for name, msg := range rustLane.fails {
-			first, _, _ := strings.Cut(strings.TrimSpace(msg), "\n")
-			t.Logf("rust lane: %s did not generate: %s", name, first)
+			t.Logf("rust lane: %s did not generate: %s", name, rustGenerateWhy(msg))
 		}
 		rustLane.bin, rustLane.err = rustBuildCrate(t, "ssqllane", funcs, names)
 	})
+}
+
+// rustGenerateWhy is the line of a generation failure that says why: the
+// first "Error" line of stderr, else its last line. ("exit status 1" was
+// all the log said until 2026-12-12.)
+func rustGenerateWhy(msg string) string {
+	lines := strings.Split(strings.TrimSpace(msg), "\n")
+	for _, l := range lines {
+		if strings.Contains(l, "Error") || strings.Contains(l, "error") {
+			return strings.TrimSpace(l)
+		}
+	}
+	return strings.TrimSpace(lines[len(lines)-1])
 }
 
 // rustGenerateFunc renders a pipeline as the function fn; refused is
