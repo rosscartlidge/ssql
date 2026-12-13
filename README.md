@@ -5,6 +5,9 @@ write it back, one small command per step, with tab completion that knows
 your columns. Then, when it matters, compile the same pipeline to a
 parallel Go program, or a Rust program on DataFusion, as fast as DuckDB or faster.
 
+**[Try it in your browser →](https://rosscartlidge.github.io/ssql/playground.html)**
+(the real binary compiled to WebAssembly; nothing to install).
+
 ```bash
 ssql from orders.csv | ssql where -if status eq shipped | ssql join customers.csv -using customer_id \
   | ssql group-by country -sum amount revenue -count orders | ssql sort -desc revenue | ssql to table
@@ -55,7 +58,7 @@ against the current release, so what you read is what happens.
   -pipeline 'ssql from … | ssql group-by … | ssql to csv'` builds and
   runs a standalone parallel Go binary with struct types and no
   reflection; `generate rust` writes the same pipeline for DataFusion. On a
-  14.6 M-row parquet cube: Go 0.26 s, Rust 0.18 s, DuckDB 0.35 s
+  14.6 M-row parquet cube: Go 0.20 s, Rust 0.19 s, DuckDB 0.33 s
   ([measured](doc/performance.md)).
 - **The same pipeline is SQL, too.** `ssql generate sql` emits DuckDB,
   Postgres or DataFusion SQL from the stages you typed, and the project's

@@ -11,7 +11,7 @@ number here changes, the others follow it.
 
 | | Machine | Notes |
 |---|---|---|
-| **A** | Intel Core Ultra 9 275HX laptop, 24 threads, 62 GB, Linux | the development machine; rows marked A were re-measured on 2026-09-29 |
+| **A** | Intel Core Ultra 9 275HX laptop, 24 threads, 62 GB, Linux | the development machine; §1 measured 2026-12-14, other rows marked A on 2026-09-29 |
 | **B** | dual-socket Intel Xeon Gold 6154 workstation, 72 threads | a user's timings, April 2026 |
 | **C** | a 32-core Linux machine | April 2026, not re-measured since |
 
@@ -19,38 +19,101 @@ Wall times are the best of three runs of the **built** program;
 `generate go -run` adds about 1.4 s of compile on machine A before the
 first row. Memory is peak RSS.
 
-## 1. Faster than DuckDB on a real 14.6 M-row file (machine A)
+## 1. Against DuckDB and DataFusion (machine A, 2026-12-14)
 
-DuckDB is the bar for "fast" on a laptop. Here is the same query on the
-same 660 MB parquet file — a three-field cube with counts at every
-level — as a compiled ssql pipeline and as DuckDB running the SQL that
-`ssql generate sql` produced from it:
+The same pipelines run three ways over one 660 MB Parquet file of
+14.6 M rows (and its 1.2 GB CSV twin): the typed Go program `ssql
+generate go` writes, the SQL `ssql generate sql` writes run by DuckDB,
+and the Rust program `ssql generate rust` writes on Apache DataFusion
+([DFC157](research/dfc157_generate_rust.md)). One command produces the
+table (`scripts/bench-engines.sh`, see Reproducing): best of three runs,
+whole-process wall, output to `/dev/null`, ssql v4.148.10, DuckDB 1.5.0.
+The join row ran on its 10 M-row corpus the same day (`-only join3`).
+
+| Pipeline (14.6 M rows; the join 10 M) | DataFusion (generated Rust) | ssql `generate go` (typed) | DuckDB 1.5.0 |
+|---|---:|---:|---:|
+| `group-by a_kind relationship z_kind -count -cube` (the README cube) | **0.19 s** | 0.20 s | 0.33 s |
+| `group-by relationship -count`, Parquet | **0.02 s** | 0.14 s | 0.03 s |
+| `group-by relationship -count`, the same rows as CSV | **0.22 s** | 0.36 s | 0.79 s |
+| `where -if relationship eq 7 \| include a_kind a_name z_name \| to csv` | **0.67 s** | 1.22 s | 2.95 s |
+| 10 M rows, `where age gt 30`, three chained `join -using`, `count` | **0.26 s** | 0.61 s | 0.35 s |
+| CSV, `join kind.csv -on a_kind kind -as kind_name a_kind_name - -on z_kind kind -as kind_name z_kind_name \| join relationship.csv -using relationship \| include … \| where …` | 2.42 s | **0.95 s** | 1.37 s |
+| `cast -type relationship decimal:2 \| group-by a_kind -sum` | **0.04 s** | 0.25 s | 0.06 s |
+| `window -partition a_kind -order a_name -sum relationship` then `group-by a_kind -max` | 5.72 s | **3.33 s** | 13.25 s |
+
+Peak RSS, same order (DataFusion / typed Go / DuckDB): cube 174 MB /
+496 MB / 426 MB; Parquet group-by 69 MB / 190 MB / 38 MB; CSV group-by
+78 MB / 1.2 GB / 775 MB; filtered write 1.7 GB / 4.1 GB / 1.3 GB; joins
+315 MB / 384 MB / 410 MB; lookup 3.8 GB / 1.2 GB / 1.0 GB; decimal
+97 MB / 374 MB / 52 MB; window 1.7 GB / 4.3 GB / 2.8 GB.
+
+Reading it honestly:
+
+- **Typed Go is faster than DuckDB on five rows**: the cube, the CSV
+  group-by, the streaming write, the lookup and the window. These are
+  the shapes where a pruned, parallel read and a per-row map with no
+  planning cost do well.
+- **DuckDB is faster on three**: the Parquet count (0.03 against
+  0.14 s), the chained joins and the decimal sum. A vectorised executor
+  over a columnar file wins wherever a scan and an aggregate dominate.
+- **DataFusion, through `generate rust`, is fastest on six of eight.**
+  It loses the lookup (its planner cannot see that the kind table is
+  small, because a CSV has no row count, so it builds each hash join on
+  the 14.6 M-row side) and the window.
+- **Typed Go usually uses the most memory**: 1.2 GB for the CSV group-by
+  where DataFusion holds 78 MB.
+- The typed join row was 0.51 s on 2026-11-02 and is 0.61 s here, on a
+  regenerated corpus; not investigated.
+
+### 1a. What makes the compiled pipeline fast, and a correction
 
 ```bash
 ssql generate go -run -pipeline 'ssql from parquet shuffled.parquet
     | ssql group-by a_kind relationship z_kind -count count -cube | ssql to csv'
 ```
 
-| Engine | Wall | Peak memory |
-|---|---:|---:|
-| PostgreSQL 16, `generate sql` output, after an 11 s `COPY` load | 13.0 s | 1.7 GB table |
-| PostgreSQL 16, native `GROUP BY CUBE`, after the same load | 5.1 s | 1.7 GB table |
-| DuckDB 1.5, `generate sql` output | 0.96 s | 2.6 GB |
-| ssql `generate go`, optimiser off (`+O`: all seven columns read) | 1.7 s | 8.0 GB |
-| **ssql `generate go` (typed, default)** | **0.28 s** | **0.76 GB** |
-
-**3.4× faster than DuckDB and under a third of the memory, in pure Go
-with no CGO.** Two things make it so, and both are automatic. The
-pipeline optimiser (`-O`, on by default) reads the stages downstream of
-`from parquet`, sees that only three of the seven columns are used, and
-prunes the read to them — the same projection DuckDB works out from the
-query; the `+O` row shows what that is worth. Then the typed planner runs
+Two things, both automatic. The pipeline optimiser (`-O`, on by default)
+reads the stages downstream of `from parquet`, sees that only three of
+the seven columns are used, and prunes the read to them, the same
+projection DuckDB works out from the query. Then the typed planner runs
 the read and the group-by in parallel across every core, and the cube's
 parent levels are merged from the detail groups' state rather than by
 re-reading rows. The generated program's header records both the
-pipeline you typed and the one it implements.
+pipeline you typed and the one it implements. On 2026-09-29 the
+optimiser was worth this much on the cube, with Postgres for scale:
 
-### 1a. The same pipelines as a Rust program on DataFusion (machine A, 2026-10-27)
+| Engine (2026-09-15 to 2026-09-29) | Wall | Peak memory |
+|---|---:|---:|
+| PostgreSQL 16, `generate sql` output, after an 11 s `COPY` load | 13.0 s | 1.7 GB table |
+| PostgreSQL 16, native `GROUP BY CUBE`, after the same load | 5.1 s | 1.7 GB table |
+| ssql `generate go`, optimiser off (`+O`: all seven columns read) | 1.7 s | 8.0 GB |
+| ssql `generate go` (typed, default) | 0.28 s | 0.76 GB |
+
+**Correction.** Until 2026-12-14 this section was headed "Faster than
+DuckDB" and said the typed program was 3.4× faster than DuckDB on the
+cube, against a DuckDB time of 0.96 s from September. That DuckDB figure
+does not reproduce on DuckDB 1.5, which runs the same SQL in 0.33 to
+0.36 s ([DFC160](research/dfc160_duckdb_feature_comparison_2026_10.md)
+§3). The table in §1 is the comparison to quote.
+
+Postgres in context: the cube is a scan-and-aggregate query, where a
+pruned parallel read wins. On the join-heavy benchmark in §3 DuckDB is still
+ahead. Postgres is in the table for scale, not as a target: it has to
+load the file first, its grouping sets do not parallelise, and the
+cube's `IS NOT DISTINCT FROM` joins cannot hash-join there — on a plain
+three-key `GROUP BY` of the loaded table it runs 0.30 s, level with
+ssql. The Postgres rows are from the 2026-09-15 run on the same machine
+and file; the full run (tuned settings, `file_fdw`, plans) is in
+[DuckDB vs ssql](research/duckdb-vs-ssql.md#measured-the-readme-cube-benchmark-on-duckdb-postgresql-and-ssql-2026-09-15).
+Reproduce it with any parquet file you have — the pipeline is the only
+input.
+
+
+### 1b. History: the engine tables from October and November (machine A)
+
+The tables §1 replaces, kept for what changed between them and why.
+
+**2026-10-27**, the first run of `generate rust` against the others:
 
 `generate rust` writes the pipeline as a Rust program on Apache
 DataFusion's DataFrame API ([DFC157](research/dfc157_generate_rust.md)).
@@ -164,18 +227,6 @@ shows why. Exec does about 40% more work (348 s CPU against record's
 247 s), because every stage re-encodes JSONL for the next. But its seven
 processes keep about four cores busy, so it wins on wall time. Pinned to
 one core, exec takes 267 s and record 170 s.
-
-Honest framing: this is a scan-and-aggregate query, where a pruned
-parallel read wins. On the join-heavy benchmark in §3 DuckDB is still
-ahead. Postgres is in the table for scale, not as a target: it has to
-load the file first, its grouping sets do not parallelise, and the
-cube's `IS NOT DISTINCT FROM` joins cannot hash-join there — on a plain
-three-key `GROUP BY` of the loaded table it runs 0.30 s, level with
-ssql. The Postgres rows are from the 2026-09-15 run on the same machine
-and file; the full run (tuned settings, `file_fdw`, plans) is in
-[DuckDB vs ssql](research/duckdb-vs-ssql.md#measured-the-readme-cube-benchmark-on-duckdb-postgresql-and-ssql-2026-09-15).
-Reproduce it with any parquet file you have — the pipeline is the only
-input.
 
 ## 2. The same file, a plain group-by, six ways (machines B and A)
 

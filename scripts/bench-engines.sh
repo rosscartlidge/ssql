@@ -1,5 +1,5 @@
 #!/bin/bash
-# bench-engines.sh — the engine table of doc/performance.md §1a, repeatable.
+# bench-engines.sh — the engine table of doc/performance.md §1, repeatable.
 #
 # Runs the same eight pipelines three ways over one Parquet file — the
 # typed Go program (`generate go -build`), DuckDB (`generate sql | duckdb`)
