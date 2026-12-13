@@ -3195,7 +3195,7 @@ const exploreHTMLTemplate = `<!DOCTYPE html>
                         let first = true;
                         while (i < ops.length && ops[i].op === 'sort') {
                             if (!first) a.push('+');
-                            a.push(ops[i].field);
+                            a.push(...ssqlUIPositional(ops[i].field));
                             if (ops[i].desc) a.push('-desc');
                             first = false;
                             i++;
@@ -3204,7 +3204,7 @@ const exploreHTMLTemplate = `<!DOCTYPE html>
                         continue;
                     }
                     case 'group_by': {
-                        const a = ['group-by', ...(o.groupFields || [])];
+                        const a = ['group-by', ...(o.groupFields || []).flatMap(ssqlUIPositional)];
                         for (const g of (o.aggs || [])) {
                             const alias = g.alias || g.func; // mini-engine naming contract
                             if (g.func === 'count') a.push('-count', alias);
@@ -3213,7 +3213,7 @@ const exploreHTMLTemplate = `<!DOCTYPE html>
                         stages.push(a); i++; continue;
                     }
                     case 'distinct':
-                        stages.push(o.field ? ['group-by', o.field] : ['distinct']);
+                        stages.push(o.field ? ['group-by', ...ssqlUIPositional(o.field)] : ['distinct']);
                         i++; continue;
                     case 'limit':
                         if (o.offset) stages.push(['offset', String(o.offset)]);

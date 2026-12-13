@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The explore builder and grid write `-arg` for a column named like a
+  flag.** A column whose name began with `-` or `+` went bare into
+  `sort`'s and `group-by`'s field slots: `sort -x` failed as an unknown
+  flag, and `group-by +` read the `+` as a clause separator and answered
+  wrongly with exit 0. The page now writes `sort -arg -x`, so the bar's
+  text is also right to paste into a terminal (`ssqlUIPositional` in the
+  shared UI layer).
+
 ## [4.148.8] - 2026-12-12
 
 ### Fixed

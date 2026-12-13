@@ -43,6 +43,26 @@ async function run() {
         const r6 = P([{op:'distinct', field:'dept'}]);
         rec("op-distinct", r6.length === 2, JSON.stringify(r6));
     } catch (e) { rec("ops", false, String(e)); }
+    // Columns whose names begin with - or + (TODO 2026-09-22): the
+    // builder wrote them bare into sort's and group-by's positional
+    // slots, where they parse as flags or clause separators. Each op
+    // must reach the engine behind -arg and answer on the real column.
+    {
+        const ODD = [{'-x':2,'+':'a'},{'-x':1,'+':'b'},{'-x':3,'+':'a'}];
+        const Q = (ops) => w.ssqlEngine.pipeline(ODD, ops);
+        const tryOp = (name, ops, ok) => {
+            try { const r = Q(ops); rec(name, ok(r), JSON.stringify(r)); }
+            catch (e) { rec(name, false, String(e)); }
+        };
+        tryOp("odd-name-sort", [{op:'sort', field:'-x', desc:true}],
+            r => r.map(x => x['-x']).join() === '3,2,1');
+        tryOp("odd-name-sort-two-keys", [{op:'sort', field:'+'}, {op:'sort', field:'-x'}],
+            r => r.map(x => x['-x']).join() === '2,3,1');
+        tryOp("odd-name-group-by", [{op:'group_by', groupFields:['+'], aggs:[{func:'sum', field:'-x', alias:'t'}]}],
+            r => r.length === 2 && r.find(x => x['+'] === 'a').t === 5);
+        tryOp("odd-name-distinct", [{op:'distinct', field:'+'}],
+            r => r.length === 2);
+    }
 
     // --- Pipeline bar (shared ssql-ui layer) ---
     try {
@@ -183,6 +203,22 @@ async function run() {
         await pause(150);
         rec("grid-clear-restores-base",
             dataPart(ta.value).endsWith('| ssql limit 1'),
+            ta.value);
+        // A grid sort on a column named -x writes `-arg -x` into the
+        // bar (the text a user copies to the terminal), the bar runs,
+        // and the next gesture still recognises the stage as its own.
+        ta.value = "ssql from data.jsonl | ssql rename -as salary -x";
+        w.exploreRunBar();
+        w.exploreApplyGridOps([{ op: 'sort', field: '-x', desc: true }]);
+        await pause(150);
+        rec("grid-odd-name-writes-arg",
+            dataPart(ta.value) === "ssql from data.jsonl | ssql rename -as salary -x | ssql sort -arg -x -desc" &&
+            w.exploreLastRowCount === 4,
+            ta.value + " rows=" + w.exploreLastRowCount);
+        w.exploreApplyGridOps([]);
+        await pause(150);
+        rec("grid-odd-name-clear",
+            dataPart(ta.value) === "ssql from data.jsonl | ssql rename -as salary -x",
             ta.value);
         // Axis picks survive reruns (stale-closure clobber, found by
         // Ross: exploreSetRows compared against the FIRST render's
