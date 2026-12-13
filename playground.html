@@ -9,6 +9,11 @@
 body { font-family: 'SF Mono', 'Menlo', 'Consolas', monospace; background: #1a1b26; color: #c0caf5; padding: 20px; }
 h1 { color: #7aa2f7; margin-bottom: 4px; font-size: 1.4em; }
 .subtitle { color: #565f89; margin-bottom: 20px; font-size: 0.85em; }
+#siteLinks { margin: 2px 0 14px; font-size: 0.9em; display: flex; flex-wrap: wrap; gap: 6px 8px; }
+#siteLinks a { color: #7aa2f7; text-decoration: none; border: 1px solid #3b4261; border-radius: 4px; padding: 3px 10px; }
+#siteLinks a:hover { background: #292e42; border-color: #7aa2f7; }
+#siteLinks a.lead { color: #1a1b26; background: #7aa2f7; border-color: #7aa2f7; font-weight: bold; }
+#siteLinks a.lead:hover { background: #89b4fa; }
 .input-area { background: #24283b; border: 1px solid #3b4261; border-radius: 8px; padding: 16px; margin-bottom: 12px; position: relative; }
 .input-area label { color: #7aa2f7; font-size: 0.8em; display: block; margin-bottom: 8px; }
 textarea { width: 100%; background: #1a1b26; color: #c0caf5; border: 1px solid #3b4261; border-radius: 4px; padding: 12px; font-family: inherit; font-size: 14px; resize: vertical; min-height: 60px; }
@@ -62,7 +67,14 @@ code[class*="language-"], pre[class*="language-"] { background: none; font-famil
 <body>
 
 <h1>ssql playground</h1>
-<div class="subtitle">SQL-style stream processing — runs entirely in your browser via WebAssembly</div>
+<div class="subtitle" style="margin-bottom:8px; color:#a9b1d6; font-size:0.9em;">Unix pipelines for tabular data: filter, join, group and sort, one small command per step, with completion that knows your columns. The same pipeline compiles to a parallel Go program, SQL, or Rust on DataFusion. This page runs the real ssql in your browser (WebAssembly); your data stays there.</div>
+<nav id="siteLinks">
+    <a class="lead" href="https://github.com/rosscartlidge/ssql" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://github.com/rosscartlidge/ssql/blob/main/doc/install.md" target="_blank" rel="noopener">Install</a>
+    <a href="https://github.com/rosscartlidge/ssql/blob/main/doc/cli-codelab.md" target="_blank" rel="noopener">Ten-minute codelab</a>
+    <a href="https://github.com/rosscartlidge/ssql#why-this-and-not-a-database-jq-or-pandas" target="_blank" rel="noopener">Why ssql</a>
+    <a href="https://github.com/rosscartlidge/ssql/blob/main/doc/performance.md" target="_blank" rel="noopener">Performance</a>
+</nav>
 <div class="subtitle">Suggestions appear <b style="color:#9ece6a;">as you type</b> — commands, flags, files, pipeline-aware field names and values (<b style="color:#9ece6a;">Tab</b> or click accepts, Esc dismisses) · <b style="color:#9ece6a;">? Help</b> (Alt-h) explains the command or flag at your cursor</div>
 <div id="status">Loading WASM module...</div>
 <div id="wsNote"></div>
@@ -163,9 +175,9 @@ code[class*="language-"], pre[class*="language-"] { background: none; font-famil
 
 <!-- ?v= busts the browser cache per deploy: a stale fs-polyfill.js with a
      fresh playground.html made runs die silently (missing new helpers). -->
-<script src="fs-polyfill.js?v=4a4c585e"></script>
-<script src="wasm_exec.js?v=4a4c585e"></script>
-<script src="ssql-ui.js?v=4a4c585e"></script>
+<script src="fs-polyfill.js?v=98191e8a"></script>
+<script src="wasm_exec.js?v=98191e8a"></script>
+<script src="ssql-ui.js?v=98191e8a"></script>
 <script>
 // --- Sample datasets ---
 const SAMPLE_DATASETS = {};
@@ -178,6 +190,16 @@ async function loadDatasets() {
         SAMPLE_DATASETS[name] = await resp.text();
     }
 }
+
+// What a first visit shows, already run: a join, a grouped
+// aggregate, an expression and a sort, so the page says what ssql does
+// before anyone types (the examples below start from a bare table).
+const DEFAULT_PIPELINE = `ssql from orders.csv
+| ssql join customers.csv -using customer_id
+| ssql group-by tier -sum amount revenue -count orders -avg amount avg_order
+| ssql update -set-expr avg_order 'round(avg_order, 2)'
+| ssql sort -desc revenue
+| ssql to table`;
 
 // --- Examples ---
 const EXAMPLES = [
@@ -612,7 +634,7 @@ async function prepareEngineKit() {
         return r.text();
     };
     try {
-        const r = await fetch('ssql-playground.wasm?v=4a4c585e');
+        const r = await fetch('ssql-playground.wasm?v=98191e8a');
         if (!r.ok) throw new Error('ssql-playground.wasm: HTTP ' + r.status);
         const gz = new Blob([await new Response(r.body.pipeThrough(new CompressionStream('gzip'))).arrayBuffer()]);
         const url = await new Promise((res, rej) => {
@@ -622,9 +644,9 @@ async function prepareEngineKit() {
             fr.readAsDataURL(gz);
         });
         const [wasmExec, fsPolyfill, ssqlUI] = await Promise.all([
-            text('wasm_exec.js?v=4a4c585e'),
-            text('fs-polyfill.js?v=4a4c585e'),
-            text('ssql-ui.js?v=4a4c585e'),
+            text('wasm_exec.js?v=98191e8a'),
+            text('fs-polyfill.js?v=98191e8a'),
+            text('ssql-ui.js?v=98191e8a'),
         ]);
         window.ssqlEngineKit = { wasmGzBase64: url.slice(url.indexOf(',') + 1), wasmExec, fsPolyfill, ssqlUI };
     } catch (e) {
@@ -634,7 +656,7 @@ async function prepareEngineKit() {
 
 async function initWasm() {
     const go = new Go();
-    const result = await WebAssembly.instantiateStreaming(fetch('ssql-playground.wasm?v=4a4c585e'), go.importObject);
+    const result = await WebAssembly.instantiateStreaming(fetch('ssql-playground.wasm?v=98191e8a'), go.importObject);
     go.run(result.instance);
 
     // Wait for ssqlReady
@@ -686,7 +708,9 @@ async function initWasm() {
             runPipeline();
         }
     } else {
-        document.getElementById('pipeline').value = EXAMPLES[0];
+        document.getElementById('pipeline').value = DEFAULT_PIPELINE;
+        updateClearVisibility();
+        runPipeline();
     }
     updateClearVisibility();
     // Framed: tell the page around this one it can send a workspace now.
