@@ -766,6 +766,17 @@ function ssqlUIQuoteArg(a) {
         : a;
 }
 
+// A UI that writes a column name into a POSITIONAL slot (sort's and
+// group-by's fields) goes through here: a name that begins with - or +
+// would parse as a flag or a clause separator, so it travels behind
+// -arg, autocli's reserved "the next word is a positional" (DFC134
+// §5.2). Flag values (-if FIELD, -sum FIELD ALIAS) are safe by arity
+// and stay bare. Returns the words to splice into the argv.
+function ssqlUIPositional(name) {
+    name = String(name);
+    return /^[-+]/.test(name) ? ['-arg', name] : [name];
+}
+
 function ssqlUIPrintModel(m) {
     return m.map(st => st.argv
         ? ('ssql ' + st.argv.map(ssqlUIQuoteArg).join(' ')).trimEnd()
