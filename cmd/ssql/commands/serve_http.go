@@ -161,7 +161,7 @@ func startServeHTTP(ctx context.Context, o serveHTTPOptions) (string, <-chan err
 		serveRawFile(w, r, o)
 	})
 
-	srv := &http.Server{Handler: serveAuth(o.Token, mux)}
+	srv := &http.Server{Handler: serveBrowserGuard(serveAuth(o.Token, mux))}
 	addr := ln.Addr().String()
 	fmt.Fprintf(o.Stderr, "ssql serve: http listening on %s (dir %s)\n", addr, o.Dir)
 
@@ -174,6 +174,68 @@ func startServeHTTP(ctx context.Context, o serveHTTPOptions) (string, <-chan err
 		srv.Shutdown(shutCtx)
 	}()
 	return addr, done, nil
+}
+
+// serveBrowserGuard stops a web page the user visits from driving
+// serve through the user's browser (found reviewing the explore page,
+// 2026-12-13; every route was confirmed against a running serve):
+//
+//   - A cross-site POST: any page could send a pipeline to
+//     /api/execute as text/plain (a request the browser sends without
+//     a preflight) and it ran, `to csv PATH` included. Go's
+//     CrossOriginProtection refuses an unsafe method whose
+//     Sec-Fetch-Site or Origin says another site sent it; curl and
+//     scripts send neither and pass.
+//   - DNS rebinding: a page whose name later resolves to serve's
+//     address is "same origin" and could read every answer. Only Host
+//     names that address this machine are served (serveHostAllowed).
+//
+// A cross-site GET of /explore is a link someone clicked, and still
+// works; its pipeline is held to the readonly check instead
+// (serveExplorePage).
+func serveBrowserGuard(next http.Handler) http.Handler {
+	cop := http.NewCrossOriginProtection()
+	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"error": "cross-site request refused: serve runs pipelines with this user's authority, so only its own pages (or a client that sends no Origin, like curl) may call it"})
+	}))
+	guarded := cop.Handler(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !serveHostAllowed(r.Host) {
+			writeJSON(w, http.StatusMisdirectedRequest, map[string]any{
+				"error": fmt.Sprintf("Host %q does not name this machine — refused (DNS rebinding guard); use its IP address, localhost, or its own host name", r.Host)})
+			return
+		}
+		guarded.ServeHTTP(w, r)
+	})
+}
+
+// serveHostAllowed: an IP literal (rebinding needs a NAME to re-point),
+// localhost, this machine's host name, or that name under a Tailscale
+// MagicDNS domain (host.tailnet-name.ts.net), which only the tailnet's
+// own resolver answers.
+func serveHostAllowed(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
+	if host == "" || host == "localhost" || net.ParseIP(host) != nil {
+		return host != ""
+	}
+	me, err := os.Hostname()
+	if err != nil {
+		return false
+	}
+	me = strings.ToLower(me)
+	if i := strings.IndexByte(me, '.'); i >= 0 {
+		me = me[:i]
+	}
+	if host == me {
+		return true
+	}
+	rest, ok := strings.CutPrefix(host, me+".")
+	return ok && strings.HasSuffix(rest, ".ts.net") && strings.Count(rest, ".") == 2
 }
 
 func listenerIsLoopback(ln net.Listener) bool {
@@ -623,6 +685,16 @@ func serveExplorePage(w http.ResponseWriter, r *http.Request, o serveHTTPOptions
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
 		}
+		// A GET is a link anyone can send (or an <img> can fetch), so
+		// the page's pipeline only reads, whatever -readonly says:
+		// `/explore?pipeline=… | ssql tee FILE` wrote FILE until
+		// 2026-12-13. Writers belong in /api/execute, behind
+		// serveBrowserGuard.
+		if err := validateReadonly(stages); err != nil {
+			writeJSON(w, http.StatusForbidden, map[string]any{
+				"error": "an /explore link only reads: " + err.Error()})
+			return
+		}
 		title = "pipeline result"
 	default:
 		// Empty workspace: no data yet — the user types the head
@@ -1040,11 +1112,26 @@ func validateReadonly(stages [][]string) error {
 				}
 			}
 		case "generate":
-			for _, a := range st[1:] {
+			for i, a := range st[1:] {
 				if a == "-run" || a == "-r" || a == "-build" || a == "-b" {
 					return fmt.Errorf("readonly serve: `generate %s` compiles/writes — not permitted (-readonly)", a)
 				}
+				// generate's positional after the language is its
+				// OUTPUT file (conservative, as for to: a flag value
+				// trips it too).
+				if i > 0 && !strings.HasPrefix(a, "-") {
+					return fmt.Errorf("readonly serve: `generate %s %s` may write a file — only the to-stdout form is permitted (-readonly)", st[1], a)
+				}
 			}
+		case "serve", "lsp":
+			// A second server, with whatever -token and bind the
+			// pipeline names, for as long as the request lasts.
+			return fmt.Errorf("readonly serve: `%s` starts a server — not permitted (-readonly)", st[0])
+		case "codelab":
+			return fmt.Errorf("readonly serve: `codelab` writes files — not permitted (-readonly)")
+		}
+		if slices.Contains(st, "-catalog-used") {
+			return fmt.Errorf("readonly serve: `%s -catalog-used` writes a file — not permitted (-readonly)", st[0])
 		}
 	}
 	return nil

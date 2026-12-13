@@ -45,3 +45,13 @@ server-side paths). `-session-dir DIR` keeps per-user history and
 The same process can also serve the browser workspace
 (`-listen-http 127.0.0.1:8080 -dir DIR`) — see
 [section 4 of the codelab](cli-codelab.md#4-save-and-share).
+
+The HTTP side runs pipelines as the user who started it, so it refuses
+requests a web page could make on a visitor's behalf: a POST sent by
+another site (by `Origin` / `Sec-Fetch-Site`; curl and scripts send
+neither and pass), a `Host` that is not this machine's (an IP address,
+`localhost`, its host name, or `HOST.TAILNET.ts.net` — so a DNS
+rebinding name gets no answer, and neither does a reverse proxy under
+another name), and an `/explore?pipeline=` link that writes anything.
+A share link's server pipeline waits for a click on **Run server
+pipeline** rather than running when the page opens.

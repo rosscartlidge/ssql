@@ -12,8 +12,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -745,5 +747,63 @@ func TestServeReadonly(t *testing.T) {
 	json.Unmarshal([]byte(body2), &out)
 	if resp2.StatusCode != 200 || out.Code != 0 {
 		t.Errorf("read: status %d body %.120s", resp2.StatusCode, body2)
+	}
+}
+
+// TestServeRefusesBrowserDrivenRuns: three ways a web page the user
+// visits could drive serve, each confirmed against a running serve on
+// 2026-12-13 (the explore page review): a cross-site POST to
+// /api/execute ran `to csv PATH`; a request whose Host was another
+// name (DNS rebinding) was answered in full; a GET of
+// /explore?pipeline=… | ssql tee FILE (a link, or an <img>) wrote FILE.
+// The page's own same-origin calls and curl (no Origin) still work.
+func TestServeRefusesBrowserDrivenRuns(t *testing.T) {
+	addr := startServeHTTPProcess(t)
+	base := "http://" + addr
+	out := filepath.Join(t.TempDir(), "pwned.csv")
+	write := map[string]string{"pipeline": "ssql from employees.csv | ssql to csv " + out}
+	written := func() bool { _, err := os.Stat(out); return err == nil }
+
+	for name, hdr := range map[string]map[string]string{
+		"sec-fetch-site cross-site":         {"Sec-Fetch-Site": "cross-site", "Content-Type": "text/plain"},
+		"foreign origin, no fetch metadata": {"Origin": "https://evil.example", "Content-Type": "text/plain"},
+	} {
+		resp, body := postJSON(t, base+"/api/execute?mode=buffered", write, hdr)
+		if resp.StatusCode != http.StatusForbidden || written() {
+			t.Errorf("%s: status %d, file written %v: %s", name, resp.StatusCode, written(), body)
+		}
+	}
+
+	req, _ := http.NewRequest("GET", base+"/api/health", nil)
+	req.Host = "attacker.example:" + strings.Split(addr, ":")[1]
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusMisdirectedRequest {
+		t.Errorf("foreign Host: status %d, want 421", resp.StatusCode)
+	}
+
+	link := base + "/explore?pipeline=" + url.QueryEscape("ssql from employees.csv | ssql tee "+out)
+	resp, err = http.Get(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden || written() {
+		t.Errorf("GET /explore with tee: status %d, file written %v: %s", resp.StatusCode, written(), body)
+	}
+
+	// The explore page's own call, and a script's.
+	read := map[string]string{"pipeline": "ssql from employees.csv | ssql limit 1"}
+	for name, hdr := range map[string]map[string]string{
+		"same-origin page": {"Sec-Fetch-Site": "same-origin", "Origin": base, "Content-Type": "text/plain"},
+		"curl":             nil,
+	} {
+		if resp, body := postJSON(t, base+"/api/execute?mode=buffered", read, hdr); resp.StatusCode != http.StatusOK {
+			t.Errorf("%s: status %d: %s", name, resp.StatusCode, body)
+		}
 	}
 }

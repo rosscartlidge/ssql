@@ -752,6 +752,19 @@ async function run() {
             Array.isArray(decoded.f) && decoded.f.includes('kind.csv'),
             su.slice(0, 80) + ' decoded=' + JSON.stringify(decoded));
         doc2.getElementById('headTyped').checked = false;
+        // A page opened with ?token= (serve -token) must not hand the
+        // token to whoever receives its share link.
+        {
+            const before = w2.location.href;
+            w2.history.replaceState(null, '', w2.location.pathname + w2.location.search + '&token=sekrit42');
+            w2.exploreShareSetup();
+            await settle();
+            const su2 = w2.exploreLastShareUrl || '';
+            w2.history.replaceState(null, '', before);
+            rec("share-url-drops-token",
+                su2.includes('#s=') && !su2.includes('sekrit42') && su2.includes('srvtest=1'),
+                su2.slice(0, 160));
+        }
 
         // Restore: a fresh page with the fragment populates the inputs
         // even when the auto-runs fail (no server in the harness).
@@ -874,6 +887,12 @@ async function run() {
             doc3.getElementById('pipeline').value === 'ssql from data.jsonl | ssql top -field n 3',
             doc3.getElementById('headInput').value + ' | typed=' + doc3.getElementById('headTyped').checked +
             ' | tail=' + doc3.getElementById('pipeline').value);
+        // ...but a shared head runs on the serve host, so opening the
+        // link must not run it: the status asks for the click (an
+        // auto-run would have replaced it with the run's own status).
+        rec("share-restore-waits-for-run",
+            doc3.getElementById('status').textContent.includes('Shared setup loaded'),
+            doc3.getElementById('status').textContent);
     } catch (e) { rec("server-mode", false, String(e)); }
     fin();
 }

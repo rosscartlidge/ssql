@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **`ssql serve` could be driven by any web page its user visited.**
+  `/api/execute` ran a pipeline sent cross-site as `text/plain` (a
+  request browsers send without a preflight), `to csv PATH` and `tee`
+  included; a request under another `Host` name was answered in full,
+  so DNS rebinding could read results; and `GET /explore?pipeline=…`, a
+  link or an `<img>`, ran writers too. serve now refuses cross-site
+  POSTs (Go's `CrossOriginProtection`; curl and scripts still work),
+  answers only a `Host` that names the machine (IP, `localhost`, its
+  host name, `HOST.TAILNET.ts.net`; 421 otherwise), and holds an
+  `/explore` link's pipeline to the readonly check. The readonly check
+  also learned `generate … FILE`, `-catalog-used`, `serve`, `lsp` and
+  `codelab`.
+- **The explore page:** a share link no longer runs its server pipeline
+  when opened (it fills it in and waits for **Run server pipeline**),
+  and no longer carries the page's `?token=`. Every CDN script and
+  stylesheet in the explore and chart pages carries a SHA-384
+  `integrity` hash, and React is pinned to 18.3.1 instead of `@18`.
+
 ### Fixed
 
 - **The explore builder and grid write `-arg` for a column named like a

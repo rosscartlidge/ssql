@@ -143,6 +143,15 @@ func TestValidateReadonly(t *testing.T) {
 		{"generate plain allowed", [][]string{{"from", "a.csv"}, {"generate", "sql"}}, ""},
 		{"conservative flag-value rejection", [][]string{{"from", "a.csv"}, {"to", "explore", "-title", "My"}}, "may write a file"},
 		{"run rejected: a document can hold any stage", [][]string{{"run", "doc.json"}}, "pipeline document"},
+		// Writers the check did not know until 2026-12-13, when it
+		// became the guard on every /explore link too.
+		{"generate FILE rejected", [][]string{{"from", "a.csv"}, {"generate", "sql", "out.sql"}}, "may write a file"},
+		{"generate rust FILE rejected", [][]string{{"from", "a.csv"}, {"generate", "rust", "main.rs"}}, "may write a file"},
+		{"serve rejected", [][]string{{"serve", "-listen-http", "0.0.0.0:9", "-token", "x"}}, "starts a server"},
+		{"lsp rejected", [][]string{{"lsp"}}, "starts a server"},
+		{"codelab rejected", [][]string{{"codelab", "/tmp/x"}}, "writes files"},
+		{"from catalog -catalog-used rejected", [][]string{{"from", "catalog", "c.csv", "-catalog-used", "u.csv"}}, "-catalog-used"},
+		{"merge -catalog-used rejected", [][]string{{"merge", "catalog", "c.csv", "-catalog-used", "u.csv"}}, "-catalog-used"},
 	}
 	for _, c := range cases {
 		err := validateReadonly(c.stages)
@@ -183,5 +192,36 @@ func TestStageChainStderrOrder(t *testing.T) {
 	}
 	if !strings.Contains(out, "failed: Error: group-by") {
 		t.Fatalf("failing stage should carry its label:\n%s", out)
+	}
+}
+
+// TestServeHostAllowed: the DNS rebinding guard serves a Host that
+// names this machine (an IP, localhost, its host name, that name under
+// a tailnet's ts.net domain) and refuses any other name.
+func TestServeHostAllowed(t *testing.T) {
+	me, err := os.Hostname()
+	if err != nil {
+		t.Skip(err)
+	}
+	me = strings.ToLower(strings.SplitN(me, ".", 2)[0])
+	for host, want := range map[string]bool{
+		"127.0.0.1:8080":                  true,
+		"[::1]:8080":                      true,
+		"100.106.137.79:8080":             true,
+		"localhost:8080":                  true,
+		"LOCALHOST":                       true,
+		me + ":8080":                      true,
+		me + ".tail1234.ts.net:8080":      true,
+		me + ".tail1234.ts.net.:8080":     true,
+		"attacker.example:8080":           false,
+		me + ".attacker.example:8080":     false,
+		me + ".a.b.ts.net:8080":           false,
+		"evil.tail1234.ts.net:8080":       false,
+		"":                                false,
+		"localhost.attacker.example:8080": false,
+	} {
+		if got := serveHostAllowed(host); got != want {
+			t.Errorf("serveHostAllowed(%q) = %v, want %v", host, got, want)
+		}
 	}
 }

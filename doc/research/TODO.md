@@ -88,8 +88,13 @@ TestSchemaOpsShadowSchemaMode) hold what is fixed.
   share link inflates without a cap (a crafted one hangs the tab; cap it
   as the playground caps `#w=`). A visitor's files are written before the
   queue and rate-limit checks. The heatmap and spectrogram hover escaping
-  is checked by reading only (the harness cannot hover), and `to
-  explore`'s HTML was not reviewed.
+  is checked by reading only (the harness cannot hover). (`to explore`'s
+  HTML was reviewed 2026-12-13: the data embedding is sound; the review
+  found serve drivable by any web page and fixed it, see the CHANGELOG.)
+- [ ] serve `-dir` is a working directory, not a sandbox: a pipeline
+  with an absolute path reads or (without `-readonly`) writes anywhere
+  the user can (2026-12-13). Documented on the flag; a bubblewrap jail
+  or an LXD container (the FAQ's pattern, DFC174) is the real wall.
 - [ ] FAQ evals failing on HEAD too (DFC169 §12.18): `quickest-from-syd`
   keeps the `src` column; `doc-latest-changes` has been stale since
   v4.148.3 (update its fact). After the codelab's Kevin Bacon section,
