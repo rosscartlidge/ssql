@@ -233,6 +233,49 @@ ssql update -set-expr balance 'max(0, amount - fees)'
 ssql update -set-expr diff 'abs(actual - expected)'
 ```
 
+### Formatting Numbers for Display
+
+There is no `sprintf` or `format()`. To show a number with a fixed
+number of places, trailing zeros included, make it a **decimal of that
+scale**: it prints with exactly S digits after the point, and it is
+still a number, so it sorts, sums and compares correctly downstream.
+
+```bash
+# A column, declared where it is read: 1.5 → 1.50, 12 → 12.00, 9.999 → 10.00
+ssql from csv sales.csv -type price decimal:2 | ssql to table
+
+# A column already in the pipeline
+ssql from sales.csv | ssql cast -type price decimal:2 | ssql to table
+
+# A computed value
+ssql from sales.csv | ssql update -set-expr total 'decimal(price * qty, 2)' | ssql to table
+
+# Text around it: a string, so do this last
+ssql from sales.csv | ssql update -set-expr label '"$" + string(decimal(price, 2))' | ssql to table
+```
+
+- `round(x, 2)` rounds a float but keeps the shortest spelling: `1.5`
+  stays `1.5`. Use it when the value matters and the trailing zeros do
+  not.
+- Rounding to the scale is half away from zero (`9.995` → `10.00`,
+  `-0.005` → `-0.01`). Declaring the type on `from` rounds the text as
+  written, the same in every lane. A `cast` or `decimal()` of a
+  column that is already a float rounds a number that only
+  approximates the text (no float is exactly 9.995). On such a tie the
+  DuckDB lane can land on the other side (`9.99`), so declare on `from`
+  when the digits must match.
+- A formatted string sorts as text: `sort -desc` puts `"9.00"` above
+  `"10.50"`. Sort, `top` and `group-by` on the number, and build the
+  string in the last stage before the sink.
+
+Why no `sprintf`: an expression runs the same in exec, generated Go,
+DuckDB, Postgres, DataFusion and generated Rust, and they format
+numbers differently. Go has `fmt` verbs, DuckDB's `printf` is another
+library, Postgres formats numbers only through `to_char` pictures, and
+DataFusion has no number formatting at all. A `sprintf` would mean a
+different answer, or a refusal, in each one. A decimal is DECIMAL(38,S)
+in every engine and prints the same everywhere.
+
 ### Array Functions
 
 **Access:**
