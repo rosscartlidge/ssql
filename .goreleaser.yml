@@ -47,3 +47,14 @@ homebrew_casks:
       token: "{{ .Env.GH_PAT }}"
     homepage: "https://github.com/rosscartlidge/ssql"
     description: "SQL-style stream processing for CSV, JSON, and more"
+    # The binary is not signed or notarized, and Homebrew quarantines every
+    # cask download, so Gatekeeper would refuse the first run on macOS
+    # ("Apple could not verify ssql is free of malware"). Strip the
+    # quarantine attribute after install, as goreleaser's docs suggest for
+    # unsigned binaries. Signing and notarizing is the real fix (TODO).
+    hooks:
+      post:
+        install: |
+          if OS.mac?
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/ssql"]
+          end
