@@ -3,7 +3,7 @@
 **Unix pipelines for tabular data.** Read a file, filter, join, group, sort, and
 write it back, one small command per step, with tab completion that knows
 your columns. Then, when it matters, compile the same pipeline to a
-parallel Go program, or a Rust program on DataFusion, as fast as DuckDB or faster.
+parallel Go program, or a Rust program on DataFusion, competitive with DuckDB.
 
 **[Try it in your browser →](https://rosscartlidge.github.io/ssql/playground.html)**
 (the real binary compiled to WebAssembly; nothing to install).
