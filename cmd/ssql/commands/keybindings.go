@@ -119,6 +119,13 @@ func KeyBindLines(fn string) string {
 		b.WriteString(`bind -m vi-insert -p 2>/dev/null | grep -qxF '"\C-x": self-insert' && bind -m vi-insert -r '\C-x'` + "\n")
 		for _, m := range keymaps {
 			fmt.Fprintf(&b, "bind -m %s -x '\"%s\": %s'\n", m, kb.Seq, fn)
+			// A paste while Ctrl-X waits for its key is still a paste:
+			// the terminal sends it as ESC [200~ … ESC [201~, and without
+			// this readline takes the ESC as Ctrl-X's key, inserts
+			// "[200~" and runs the pasted lines as typed (Ross,
+			// 2026-12-16; TestPasteAfterCtrlXPTY). The pending Ctrl-X is
+			// dropped. 2>/dev/null: readline before 7 has no such command.
+			fmt.Fprintf(&b, `bind -m %s '"\C-x\e[200~": bracketed-paste-begin' 2>/dev/null`+"\n", m)
 		}
 	}
 	return b.String()
