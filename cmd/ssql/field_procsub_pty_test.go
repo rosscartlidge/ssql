@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-// procsubPtyDriver verifies Ctrl-O field completion across a process
+// procsubPtyDriver verifies Ctrl-X f field completion across a process
 // substitution — the case the old `${line%|*}` split couldn't handle. With the
-// cursor at a join's RIGHT-side field (`-on <left> <RIGHT>`), Ctrl-O must
+// cursor at a join's RIGHT-side field (`-on <left> <RIGHT>`), Ctrl-X f must
 // complete from the join's `<(ssql from …)>` source, not the upstream pipeline.
 // Driven through a real pty in emacs and vi under a low keyseq-timeout. Prints
 // "MODE: PASS|FAIL"; "SKIP" + exit 0 if no usable pty.
@@ -40,7 +40,7 @@ def run(vi):
     # Cursor at the RIGHT field of -on; the schema must come from the procsub.
     send("ssql from %s | ssql join <(ssql from %s) -on lkey " % (left, right))
     time.sleep(0.4)
-    os.write(fd, b"\x0f")                # Ctrl-O
+    os.write(fd, b"\x18"); time.sleep(0.3); os.write(fd, b"f")  # Ctrl-X, a pause, f
     time.sleep(0.9)
     after = drain().decode(errors="replace")
     os.write(fd, b"\x03\n"); time.sleep(0.2); os.close(fd)
@@ -61,7 +61,7 @@ print("vi:", "PASS" if ok_v else "FAIL")
 sys.exit(0 if (ok_e and ok_v) else 1)
 `
 
-// TestFieldProcsubPTY exercises Ctrl-O completing a join right-side field from
+// TestFieldProcsubPTY exercises Ctrl-X f completing a join right-side field from
 // its process-substitution source, through a real pty in emacs and vi.
 func TestFieldProcsubPTY(t *testing.T) {
 	t.Parallel()
@@ -97,6 +97,6 @@ func TestFieldProcsubPTY(t *testing.T) {
 		t.Skipf("pty unavailable: %s", strings.TrimSpace(got))
 	}
 	if err != nil || !strings.Contains(got, "emacs: PASS") || !strings.Contains(got, "vi: PASS") {
-		t.Fatalf("Ctrl-O procsub right-field completion failed in a real pty (err=%v):\n%s", err, got)
+		t.Fatalf("Ctrl-X f procsub right-field completion failed in a real pty (err=%v):\n%s", err, got)
 	}
 }

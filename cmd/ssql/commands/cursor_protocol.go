@@ -9,13 +9,13 @@ import (
 )
 
 // HandleCursorProtocol implements the argv→stdout cursor-context protocol
-// flags shared by the bash keybindings (Ctrl-O field completion, Alt-h
+// flags shared by the bash keybindings (Ctrl-X f field completion, Ctrl-X h
 // help-at-cursor) and the browser playground's Help button:
 //
 //	-complete-source BEFORE   → upstream pipeline for schema-driven completion
 //	-value-source    BEFORE   → the upstream's source file, for value sampling
 //	-value-sample    BEFORE   → a sample of the upstream's output (run when
-//	                            safe), else that file — the terminal's Ctrl-O
+//	                            safe), else that file — the terminal's Ctrl-X f
 //	-cursor-stage    BEFORE   → current pipeline stage at the cursor
 //	-help-at POS ARGS...      → autocli help for the word at POS
 //	-help-at-cursor BEFORE    → the same for the word under the cursor, BEFORE
@@ -43,7 +43,7 @@ func HandleCursorProtocol(args []string, root func() *cf.Command) (stdout, stder
 	case "-split-pipeline":
 		// Three lines: the shell prefix (ending in `|`, or empty), the
 		// contiguous ssql pipeline, the shell suffix (starting with `|` or
-		// a redirection, or empty). Used by the Alt-r / Alt-g bindings.
+		// a redirection, or empty). Used by the Ctrl-X r / Ctrl-X g bindings.
 		prefix, segment, suffix, err := SplitPipeline(args[1])
 		if err != nil {
 			return "", fmt.Sprintf("ssql: %v\n", err), 1, true
@@ -65,10 +65,10 @@ func HandleCursorProtocol(args []string, root func() *cf.Command) (stdout, stder
 		return helpAtWords(root(), args[2:], pos)
 	case "-help-at-cursor":
 		// The whole line up to the cursor. The stage at the cursor is found
-		// paren-aware and split into words QUOTE-aware here — the Alt-h
+		// paren-aware and split into words QUOTE-aware here — the Ctrl-X h
 		// binding used to split with bash's `read -ra`, which ignores
 		// quotes, so an -if-expr containing a space was never recognised as
-		// an expression argument and Alt-h showed only the flag.
+		// an expression argument and Ctrl-X h showed only the flag.
 		before := args[1]
 		stage := CursorTopLevelStage(before)
 		toks, openQuote := tokenizeStageOpen(stage)
@@ -103,7 +103,7 @@ func helpAtWords(tree *cf.Command, rest []string, pos int) (string, string, int,
 		if pos >= 1 && pos-1 < len(rest) {
 			for _, name := range exprFunctionCandidates(rest[pos-1]) {
 				if entry, ok := FunctionEntry(name); ok {
-					ref = entry + "\n(Alt-h or Ctrl-X h elsewhere in the expression, or `ssql functions`, for the full reference)\n"
+					ref = entry + "\n(Ctrl-X h elsewhere in the expression, or `ssql functions`, for the full reference)\n"
 					break
 				}
 			}

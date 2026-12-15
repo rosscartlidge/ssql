@@ -771,9 +771,9 @@ func emitTypedFollow(c sideCtx, startSchema *lib.TypedSchema, startFragments []*
 }
 
 // startValueCompleter completes a -start value: values of the field
-// -from names, sampled from the cross-pipe source the Ctrl-O binding
+// -from names, sampled from the cross-pipe source the Ctrl-X f binding
 // passes (AUTOCLI_CACHE_FILE). Without one it answers the value hint, so
-// Tab says "Values-Use-Ctrl-O" and Ctrl-O knows a value slot.
+// Tab says "Values-Use-Ctrl-X-f" and Ctrl-X f knows a value slot.
 type startValueCompleter struct{}
 
 func (startValueCompleter) Complete(ctx cf.CompletionContext) ([]string, error) {

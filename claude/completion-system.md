@@ -10,7 +10,7 @@ ssql uses autocli's completion system to provide context-aware tab completion ac
 > snapshot of a source header and went **stale** the moment the pipeline
 > renamed fields, aggregated (`group-by`), or joined — so it confidently
 > completed the *wrong* names. It was removed. Field **names** across a pipe
-> now come from the live schema (`ssql -field-keybinding`, **Ctrl-O**, which
+> now come from the live schema (`ssql -field-keybinding`, **Ctrl-X f**, which
 > runs `SSQL_MODE=schema | generate schema`); Tab returns an honest `<FIELD>`
 > hint when it can't read the names from a file in the *same* command.
 
@@ -22,9 +22,9 @@ field-name cache.
 
 **Flow (value completion), current:**
 1. Cross-pipe value slot + `<TAB>` → `FieldValueCompleter` has no source →
-   returns the actionable `Values-Use-Ctrl-O` token (bash inserts it as the
-   unique completion, exactly like the field-name `Use-Ctrl-O`).
-2. `<Ctrl-O>` → the binding deletes the placeholder and gets a value source
+   returns the actionable `Values-Use-Ctrl-X-f` token (bash inserts it as the
+   unique completion, exactly like the field-name `Use-Ctrl-X-f`).
+2. `<Ctrl-X f>` → the binding deletes the placeholder and gets a value source
    via `ssql -value-sample`. When the upstream has more than one stage and is
    safe to run on a keypress (only ssql commands, no `tee`/`to`/`generate`/
    `serve`, no unquoted `>`, `;`, `&`, `$(`, backtick), it runs the upstream
@@ -123,10 +123,10 @@ AUTOCLI_FIELDS="host,path,format,date" ./ssql -complete 7 from catalog test-data
 - Set `AUTOCLI_CACHE_FILE` manually when testing downstream VALUE completion (normally set by the bash completion script from the `field_cache` directive's `filepath`)
 - JSON `field_cache` directives appear as the first line of output — the bash script strips these before showing to the user
 
-## Ctrl-O field completion & process substitution
+## Ctrl-X f field completion & process substitution
 
-Field *names* across a pipe come from **Ctrl-O** (`ssql -field-keybinding`), not
-Tab (see the cache-removal note up top). The Ctrl-O `bind -x` function reads the
+Field *names* across a pipe come from **Ctrl-X f** (`ssql -field-keybinding`), not
+Tab (see the cache-removal note up top). The Ctrl-X f `bind -x` function reads the
 whole line via `READLINE_LINE` and asks the binary which command's schema feeds
 the cursor — it does **not** split the line itself. Two protocol flags do the
 paren-aware parsing in Go (`cmd/ssql/cursor_context.go`, unit-tested in
@@ -135,7 +135,7 @@ paren-aware parsing in Go (`cmd/ssql/cursor_context.go`, unit-tested in
 - `ssql -complete-source "<line-up-to-cursor>"` → the shell command whose
   `SSQL_MODE=schema` output should drive completion at the cursor.
 - `ssql -cursor-stage "<line-up-to-cursor>"` → the current pipeline stage,
-  paren-aware (used by the Alt-h help binding).
+  paren-aware (used by the Ctrl-X h help binding).
 
 Why a Go helper and not bash: the old bindings split on the last `|` with
 `${line%|*}` / `${line##*|}`, which is **not** paren-aware — a `|` *inside* a
@@ -151,13 +151,13 @@ produced a malformed upstream. `-complete-source` handles, in order:
    (`+`/`-`) reset the per-clause slot tracking.
 3. **Otherwise** → the upstream pipeline feeding the current stage.
 
-Real-pty coverage: `TestFieldProcsubPTY` (Ctrl-O right-field from a procsub,
+Real-pty coverage: `TestFieldProcsubPTY` (Ctrl-X f right-field from a procsub,
 emacs + vi). Parsing is exhaustively unit-tested in `cursor_context_test.go`.
 
 ## Known Limitations
 
 - **Positional flags not in GlobalFlags during completion:** The autocli completion parser doesn't always populate positional flag values into `ctx.GlobalFlags`. Workaround: scan `ctx.Args` directly (e.g. `completeCatalogFilterValue`).
-- **Remote (`from ssh`) field names need Ctrl-O:** there is no remote field-name cache (removed in v4.50.0). Field names downstream of an SSH source come from Ctrl-O, which runs the pipeline under `SSQL_MODE=schema` — including the remote read — to get the live schema.
+- **Remote (`from ssh`) field names need Ctrl-X f:** there is no remote field-name cache (removed in v4.50.0). Field names downstream of an SSH source come from Ctrl-X f, which runs the pipeline under `SSQL_MODE=schema` — including the remote read — to get the live schema.
 - **Connection warmup requires tab on HOST:** The background SSH connection starts when HOST is tab-completed. If typed manually, no warmup occurs (PATH completion still works, just slower on first use).
 - **Right-field completion is join-specific:** `-complete-source` recognizes the right-side slots of `join`'s `-on`/`-as`. Other commands that take a `<(…)>` source would need the same slot rule added.
 
@@ -168,7 +168,7 @@ the paths inside every `json`-typed object field to `lib.NestedPathDepth`
 (3: `addr.city`, `addr.geo`, `addr.geo.lat`), from any source — a JSON
 array file, a JSONL file whose `_schema` already says `json`, a delimited
 source — via one step, `nestedPathNames` in `schema_mode.go`. Lists are
-not walked (`tags.0` is typed by hand). Ctrl-O's prefix match then
+not walked (`tags.0` is typed by hand). Ctrl-X f's prefix match then
 completes `addr.c` → `addr.city`.
 
 Field VALUES: `completionFieldValueSource` (`completion_sources.go`, the

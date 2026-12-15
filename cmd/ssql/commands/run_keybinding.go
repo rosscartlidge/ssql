@@ -5,16 +5,16 @@ package commands
 //
 //	eval "$(ssql -run-keybinding)"          # add to ~/.bashrc
 //
-// then, with an ssql pipeline on the line, press Alt-r to compile it as
+// then, with an ssql pipeline on the line, press Ctrl-X r to compile it as
 // typed Go and run it — the compiled-native result without losing the line
 // you're editing:
 //
-//	ssql from big.csv | ssql where -if age gt 25 | ssql to table<Alt-r>
+//	ssql from big.csv | ssql where -if age gt 25 | ssql to table<Ctrl-X r>
 //	  → (compiles the typed pipeline, runs it, output streams below the prompt,
 //	     then a "[ssql: compiled in …, ran in …]" line reports how fast it ran)
 //
-// Unlike the other action keys (Ctrl-O field completion, Ctrl-T optimise,
-// Alt-h/Alt-H help), this one is NOT instant and DOES read data: it runs a
+// Unlike the other action keys (Ctrl-X f field completion, Ctrl-X o
+// optimise, Ctrl-X h and Ctrl-X ? help), this one is NOT instant and DOES read data: it runs a
 // real `go build` (a second or more) and executes the program against the
 // data. The win is speed on large inputs — the compiled typed/parallel form
 // is far faster than the interpreted pipeline. It compiles ONLY the run of
@@ -27,7 +27,7 @@ package commands
 // line underneath.
 var RunKeybindingScript = `# ssql convert-to-typed-and-run keybinding — install with:
 #   eval "$(ssql -run-keybinding)"
-# Then, with an ssql pipeline on the line, press Alt-r. Rebind below.
+# Then, with an ssql pipeline on the line, press Ctrl-X r. Rebind below.
 
 ` + ssqlPopupFunc + `
 _ssql_typed_run() {
@@ -81,6 +81,6 @@ $(_ssql_clean_err "$(<"$errf")")"
     rm -f "$errf" "$bin"
 }
 
-# Bind in every keymap (generated from the KeyBindings table: an Alt key
-# is emacs-only, vi gets Ctrl-X and a letter — ESC leaves insert mode there).
+# Bind in every keymap (generated from the KeyBindings table: Ctrl-X and a
+# key, the same in emacs and vi).
 ` + KeyBindLines("_ssql_typed_run")

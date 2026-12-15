@@ -165,7 +165,7 @@ func registerFromRange(cmd *cf.SubcommandBuilder) {
 }
 
 // executeFromRange handles `from range`: the -records protocol answer is
-// the count itself; schema mode types the column as int so Ctrl-O
+// the count itself; schema mode types the column as int so Ctrl-X f
 // downstream sees it; then codegen or exec.
 func executeFromRange(o rangeOpts, generate, records bool) error {
 	if err := o.validate(); err != nil {

@@ -13,7 +13,7 @@ import (
 	ssql "github.com/rosscartlidge/ssql/v4"
 )
 
-// Ctrl-O value completion samples the upstream's own output (see
+// Ctrl-X f value completion samples the upstream's own output (see
 // ValueSourceFile). Running a pipeline on a keypress is bounded three
 // ways: only ssql commands that do not write (upstreamSafeToRun), at most
 // valueSampleRecords records (autocli samples no more from a file), and

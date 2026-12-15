@@ -27,8 +27,8 @@ import (
 // pipelines in shell files (DFC167). It speaks the Language Server
 // Protocol over stdio and knows no command grammar of its own: every
 // answer comes from a protocol the commands already serve to the bash
-// bindings, `serve` and the playground — autocli completion, the Ctrl-O
-// upstream schema and value sample, the Alt-h help, `run -check`'s
+// bindings, `serve` and the playground — autocli completion, the Ctrl-X f
+// upstream schema and value sample, the Ctrl-X h help, `run -check`'s
 // stage-by-stage validation, `generate pretty`. What is new is the map
 // from a position in multi-line shell text to the one-line text those
 // protocols take (lsp_text.go).
@@ -355,10 +355,10 @@ func (s *lspServer) rangeOf(text string, from, to int) lspRange {
 // ---- completion -----------------------------------------------------
 
 // needsShellQuote: a value the shell would split or expand, which a
-// completion inserts single-quoted (the Ctrl-O rule).
+// completion inserts single-quoted (the Ctrl-X f rule).
 var needsShellQuote = regexp.MustCompile(`[^A-Za-z0-9._/:@%+=,-]`)
 
-// completion answers at doc offset off the way Tab and Ctrl-O answer on
+// completion answers at doc offset off the way Tab and Ctrl-X f answer on
 // the joined line: autocli's own candidates; for a field slot, the
 // fields of the schema flowing in from upstream; for a value slot,
 // values sampled from the upstream; in an expression, upstream fields
@@ -498,7 +498,7 @@ func isExprIdent(c byte) bool {
 }
 
 // autocliComplete is Tab's completion of args at pos, sampling values
-// from cacheFile when one is given (the Ctrl-O protocol); requests are
+// from cacheFile when one is given (the Ctrl-X f protocol); requests are
 // answered one at a time, so the environment is the server's to set.
 func (s *lspServer) autocliComplete(args []string, pos int, cacheFile string) []string {
 	prev, had := os.LookupEnv("AUTOCLI_CACHE_FILE")
@@ -529,7 +529,7 @@ func runsWhileTyping(line string) bool {
 	return err == nil && pipelineSafeToDescribe(segment)
 }
 
-// upstreamFields is Ctrl-O's field list: the schema of the command that
+// upstreamFields is Ctrl-X f's field list: the schema of the command that
 // feeds the cursor (CompleteSource), run under SSQL_MODE=schema and read
 // by `generate schema`.
 func (s *lspServer) upstreamFields(before, line string) []string {
@@ -558,7 +558,7 @@ func (s *lspServer) upstreamFields(before, line string) []string {
 	return fields
 }
 
-// upstreamValues is Ctrl-O's value list: the slot's completion with the
+// upstreamValues is Ctrl-X f's value list: the slot's completion with the
 // upstream's sample (ValueSample) as the cache file.
 func (s *lspServer) upstreamValues(before, line string, args []string, pos int) []string {
 	if !runsWhileTyping(line) {
@@ -601,7 +601,7 @@ func catalogFunctionNames() []string {
 
 // ---- hover ----------------------------------------------------------
 
-// hover is Alt-h's help for the word under the cursor: the line up to the
+// hover is Ctrl-X h's help for the word under the cursor: the line up to the
 // end of that word, through -help-at-cursor.
 func (s *lspServer) hover(text string, off int) any {
 	l, ok := logicalAt(logicalCommands(text), off)
@@ -620,7 +620,7 @@ func (s *lspServer) hover(text string, off int) any {
 		return nil
 	}
 	upto := l.joined[:end]
-	// On a command's name, the command's own help: Alt-h's answer there
+	// On a command's name, the command's own help: Ctrl-X h's answer there
 	// is the list of every command.
 	if toks := tokenizeStage(CursorTopLevelStage(upto)); len(toks) == 2 || (len(toks) == 3 && s.isSubcommandPath(toks[1], toks[2])) {
 		upto += " "

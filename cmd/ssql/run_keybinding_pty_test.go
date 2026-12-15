@@ -9,8 +9,8 @@ import (
 )
 
 // runPtyDriver drives a real pty: spawns interactive bash, sources
-// `ssql -run-keybinding`, types an ssql pipeline, presses Alt-r (emacs) or
-// Ctrl-X r (vi, where ESC leaves insert mode and is never bound), and
+// `ssql -run-keybinding`, types an ssql pipeline, presses Ctrl-X r (with the
+// pause a person leaves between the two keys), and
 // checks the binding fired, under a low keyseq-timeout; this is why a pty
 // is mandatory. The assertion is on the
 // compile notice (always printed when the binding fires), NOT the compiled
@@ -42,8 +42,8 @@ def run(vi):
         send("set -o vi\n"); drain()
     send("ssql version | ssql to table")
     time.sleep(0.5)
-    # Alt-r in emacs; Ctrl-X r in vi, where ESC leaves insert mode
-    os.write(fd, b"\x18r" if vi else b"\x1br")
+    # Ctrl-X r in every keymap, with the pause a person leaves
+    os.write(fd, b"\x18"); time.sleep(0.3); os.write(fd, b"r")
     time.sleep(1.2)
     after = drain().decode(errors="replace")
     os.write(fd, b"\x03\n"); time.sleep(0.2); os.close(fd)
@@ -64,8 +64,7 @@ sys.exit(0 if (ok_e and ok_v) else 1)
 
 // TestRunKeybindingPTY exercises the convert-to-typed-and-run keybinding
 // through a real pseudo-terminal in both emacs and vi modes under a low
-// keyseq-timeout — the conditions an ESC-prefixed single key (Alt-r) must
-// survive.
+// keyseq-timeout — the conditions a Ctrl-X key must survive.
 func TestRunKeybindingPTY(t *testing.T) {
 	t.Parallel()
 	py, err := exec.LookPath("python3")

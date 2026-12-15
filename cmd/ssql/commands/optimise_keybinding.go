@@ -5,7 +5,7 @@ package commands
 //
 //	eval "$(ssql -optimise-keybinding)"   # add to ~/.bashrc
 //
-// then, with an ssql pipeline on the line, press Ctrl-T to replace it in
+// then, with an ssql pipeline on the line, press Ctrl-X o to replace it in
 // place with its optimised form — merged adjacent `where` clauses,
 // `sort … | limit N` → `top`, filters pushed into `from ssh`, column
 // projection, and so on:
@@ -16,12 +16,10 @@ package commands
 // The rewrite is `ssql generate ssql` (the pipeline optimiser) run over
 // the line under SSQL_MODE=record. It reads no data — it operates on the
 // codegen fragment stream — so it's near-instant even on huge files.
-// Reversible with readline undo (Ctrl-_ in emacs, u in vi). A single key,
-// not a chord, so it's robust under a low keyseq-timeout (see the
-// -field-keybinding rationale).
+// Reversible with readline undo (Ctrl-_ in emacs, u in vi).
 var OptimiseKeybindingScript = `# ssql in-situ pipeline optimiser — install with:
 #   eval "$(ssql -optimise-keybinding)"
-# Then, with an ssql pipeline on the line, press Ctrl-T to rewrite it to
+# Then, with an ssql pipeline on the line, press Ctrl-X o to rewrite it to
 # its optimised form. Undo with Ctrl-_ (emacs) or u (vi). Rebind below.
 
 _ssql_optimise_pipeline() {
@@ -36,6 +34,6 @@ _ssql_optimise_pipeline() {
     fi
 }
 
-# Bind in every keymap (generated from the KeyBindings table: an Alt key
-# is emacs-only, vi gets Ctrl-X and a letter — ESC leaves insert mode there).
+# Bind in every keymap (generated from the KeyBindings table: Ctrl-X and a
+# key, the same in emacs and vi).
 ` + KeyBindLines("_ssql_optimise_pipeline")

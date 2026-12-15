@@ -617,7 +617,7 @@ async function run() {
             doc2.getElementById('headInput').value);
 
         // Field-name completion in the head: the engine answers a field
-        // slot with Use-Ctrl-O; the binding then asks -complete-source
+        // slot with Use-Ctrl-X-f; the binding then asks -complete-source
         // for the upstream and /api/schema-fields for its output fields.
         w2.__srvFetch = (url, opts) => {
             const u = String(url);
@@ -627,7 +627,7 @@ async function run() {
                 let stdout = '';
                 if (v === '-cursor-stage') stdout = req.argv[1].split('|').pop().trimStart();
                 else if (v === '-complete-source') stdout = 'ssql from events.csv';
-                else if (v === '-complete') stdout = 'Use-Ctrl-O\n';
+                else if (v === '-complete') stdout = 'Use-Ctrl-X-f\n';
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ stdout, stderr: '', code: 0 }) });
             }
             if (u.includes('/api/schema-fields')) {

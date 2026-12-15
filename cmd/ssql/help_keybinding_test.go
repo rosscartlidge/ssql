@@ -71,7 +71,7 @@ true   # swallow the guard-path return status so Output() doesn't error
 	spaced := "ssql from csv x.csv | ssql where -if-expr 'salary > 1000 && bucket(ts, "
 	got = run(spaced, len(spaced))
 	if !strings.Contains(got, "bucket(ts, dur)") || strings.Contains(got, "STRING FUNCTIONS") {
-		t.Errorf("Alt-h inside a quoted, spaced expression should show the bucket entry, got:\n%s", got)
+		t.Errorf("Ctrl-X h inside a quoted, spaced expression should show the bucket entry, got:\n%s", got)
 	}
 	fieldLine := "ssql from csv x.csv | ssql update -set-expr "
 	if got := run(fieldLine, len(fieldLine)); strings.Contains(got, "EXPRESSION FUNCTIONS") {
@@ -94,18 +94,14 @@ func TestHelpKeybindingEmitted(t *testing.T) {
 	}
 	for _, want := range []string{
 		"_ssql_help_at", "READLINE_LINE", "-help-at", "display-popup", "$TMUX",
-		`bind -m emacs -x '"\eh": _ssql_help_at'`,
 		`bind -m emacs -x '"\C-xh": _ssql_help_at'`,
-		`bind -m vi-insert -r '\eh'`,
 		`bind -m vi-insert -x '"\C-xh": _ssql_help_at'`,
 		`bind -m vi-command -x '"\C-xh": _ssql_help_at'`,
-		// Alt-H cheat-sheet of the whole key-binding family.
+		// Ctrl-X ? cheat-sheet of the whole key-binding family.
 		"_ssql_help_keys", "ssql key bindings",
-		`bind -m emacs -x '"\eH": _ssql_help_keys'`,
-		`bind -m emacs -x '"\C-xH": _ssql_help_keys'`,
-		`bind -m vi-insert -r '\eH'`,
-		`bind -m vi-insert -x '"\C-xH": _ssql_help_keys'`,
-		`bind -m vi-command -x '"\C-xH": _ssql_help_keys'`,
+		`bind -m emacs -x '"\C-x?": _ssql_help_keys'`,
+		`bind -m vi-insert -x '"\C-x?": _ssql_help_keys'`,
+		`bind -m vi-command -x '"\C-x?": _ssql_help_keys'`,
 	} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("help keybinding script missing %q", want)

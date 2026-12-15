@@ -4,24 +4,24 @@ import cf "github.com/rosscartlidge/autocli/v4"
 
 // FieldHintToken is what Tab inserts at a field position it can't resolve
 // itself (the cross-pipe case): a self-documenting, shell-metacharacter-free
-// placeholder telling the user to press Ctrl-O. The Ctrl-O binding
+// placeholder telling the user to press Ctrl-X f. The Ctrl-X f binding
 // (_ssql_complete_field) recognises this exact token, deletes it, and
 // completes from the live upstream schema. Single source of truth — wired into
 // autocli's FieldCompleter via init() and matched literally in
 // FieldKeybindingScript (TestFieldHintTokenConsistent enforces the match).
-const FieldHintToken = "Use-Ctrl-O"
+const FieldHintToken = "Use-Ctrl-X-f"
 
 // ValueHintToken is the same idea for field-VALUE positions (cross-pipe,
 // where Tab has no source file to sample now that the persistent
-// AUTOCLI_CACHE_FILE export is gone): Tab inserts it, Ctrl-O recognises
+// AUTOCLI_CACHE_FILE export is gone): Tab inserts it, Ctrl-X f recognises
 // it, deletes it, and completes values from the pipeline's own source.
 // Deliberately NOT a suffix-collision with FieldHintToken handling: the
 // binding's placeholder cleanup must test this LONGER token first, since
 // it ends with the field token.
-const ValueHintToken = "Values-Use-Ctrl-O"
+const ValueHintToken = "Values-Use-Ctrl-X-f"
 
 func init() {
-	// Make autocli's field-name and value hints the actionable Ctrl-O
+	// Make autocli's field-name and value hints the actionable Ctrl-X f
 	// placeholders rather than the bare "<FIELD>"/"<VALUE>". Runs before
 	// any completion executes.
 	cf.FieldNameHint = FieldHintToken
@@ -33,15 +33,18 @@ func init() {
 //
 //	eval "$(ssql -field-keybinding)"      # add to ~/.bashrc
 //
-// and then, at a field position inside a pipeline, press Ctrl-O:
+// and then, at a field position inside a pipeline, press Ctrl-X f:
 //
-//	ssql from data.csv | ssql rename -as name person | ssql group-by <C-o>
+//	ssql from data.csv | ssql rename -as name person | ssql group-by <Ctrl-X f>
 //	  → completes from  person dept …  (the schema flowing in from the upstream)
 //
-// A single key (not a chord) on purpose: a two-key chord depends on
-// readline's keyseq-timeout, which vi users routinely lower for snappy
-// Esc — so the chord intermittently self-inserts. Ctrl-O has no timeout
-// dependency. (fzf uses single keys for the same reason.)
+// A chord whose prefix has no binding of its own waits for the second
+// key however long it takes; readline's keyseq-timeout (which vi users
+// lower for a snappy Esc) applies only to a prefix that is also a key.
+// vi-insert binds Ctrl-X to self-insert, so the scripts unbind it
+// (KeyBindLines). Until 2026-12-15 this was Ctrl-O, a single key, on the
+// belief that every chord depended on the timeout; that took bash's
+// operate-and-get-next.
 //
 // Why a keybinding and not Tab completion: bash scopes a completion
 // function's COMP_LINE/COMP_WORDS to the command under the cursor, so a
@@ -53,7 +56,7 @@ func init() {
 // doc/research/bash-pipeline-completion-options.md.
 var FieldKeybindingScript = `# ssql field-completion keybinding — install with:
 #   eval "$(ssql -field-keybinding)"
-# Then inside a pipeline, at a field position, press Ctrl-O.
+# Then inside a pipeline, at a field position, press Ctrl-X f.
 # Rebind elsewhere by changing the bind lines at the bottom.
 
 # Longest common prefix of the arguments.
@@ -81,13 +84,13 @@ _ssql_complete_field() {
     # The partial word under the cursor (after the last space or pipe).
     local partial="${line##*[ |]}"
     # When Tab can't resolve field names or values itself (the cross-pipe
-    # case) it inserts the "Use-Ctrl-O" / "Values-Use-Ctrl-O" placeholder;
+    # case) it inserts the "Use-Ctrl-X-f" / "Values-Use-Ctrl-X-f" placeholder;
     # bash appends a space after that unique completion. Detect either
     # placeholder right before the cursor, delete it, and complete for
     # real. The VALUE token is tested FIRST — it ends with the field token,
     # so the shorter match would leave "Values-" behind.
     local _ph _cut=0
-    for _ph in "Values-Use-Ctrl-O" "Use-Ctrl-O"; do
+    for _ph in "Values-Use-Ctrl-X-f" "Use-Ctrl-X-f"; do
         if [[ "$partial" == "$_ph" ]]; then
             _cut=${#_ph}                   # cursor sits right after it
             break
@@ -103,9 +106,9 @@ _ssql_complete_field() {
         partial=""
     fi
     # VALUE phase: when the cursor sits on a field-VALUE slot (the Tab
-    # engine answers "Values-Use-Ctrl-O" there when no source is at hand),
+    # engine answers "Values-Use-Ctrl-X-f" there when no source is at hand),
     # complete actual values from the file feeding this pipeline — unlike
-    # Tab, this binding sees the whole line. Field slots answer Use-Ctrl-O
+    # Tab, this binding sees the whole line. Field slots answer Use-Ctrl-X-f
     # instead and fall through to schema-mode field completion below.
     local vstage
     vstage=$(command ssql -cursor-stage "$line" 2>/dev/null)
@@ -126,7 +129,7 @@ _ssql_complete_field() {
         # marker and blind the detector).
         local vplain
         vplain=$(AUTOCLI_CACHE_FILE= command ssql -complete "$vpos" "${vargs[@]}" 2>/dev/null)
-        if [[ $'\n'"$vplain"$'\n' == *$'\nValues-Use-Ctrl-O\n'* ]]; then
+        if [[ $'\n'"$vplain"$'\n' == *$'\nValues-Use-Ctrl-X-f\n'* ]]; then
             local vsrc
             vsrc=$(command ssql -value-sample "$line" 2>/dev/null)
             if [[ -n "$vsrc" ]]; then
@@ -136,7 +139,7 @@ _ssql_complete_field() {
                 local vl
                 while IFS= read -r vl; do
                     [[ -z "$vl" || "$vl" == \{* || "$vl" == \<*\> ]] && continue
-                    [[ "$vl" == "Use-Ctrl-O" || "$vl" == "Values-Use-Ctrl-O" ]] && continue
+                    [[ "$vl" == "Use-Ctrl-X-f" || "$vl" == "Values-Use-Ctrl-X-f" ]] && continue
                     [[ "$vl" == "$vpartial"* ]] && vals+=("$vl")
                 done < <(AUTOCLI_CACHE_FILE="$vsrc" command ssql -complete "$vpos" "${vargs[@]}" 2>/dev/null)
                 local vn=${#vals[@]}

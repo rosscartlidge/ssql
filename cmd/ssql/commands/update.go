@@ -1113,7 +1113,7 @@ func getComparisonValue(value string) string {
 // setExpr is one field-from-expression assignment in an update clause:
 // a `-set-expr FIELD EXPR` as given, or a `-set-bucket FIELD SOURCE WIDTH`
 // desugared to `bucket(SOURCE, "WIDTH")`. The flag is the discoverable
-// spelling (Tab completes the fields, Alt-h explains it) of the one
+// spelling (Tab completes the fields, Ctrl-X h explains it) of the one
 // bucketing implementation — exprfn.SnapNanos, shared with resample and
 // the bucket() expression function (DFC121) — so every lane that handles
 // the expression handles the flag, as `where -if` pairs with `-if-expr`.

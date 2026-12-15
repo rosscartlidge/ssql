@@ -10,7 +10,7 @@ import (
 
 // TestFieldHintTokenConsistent locks the three places the field-hint token
 // must agree: the constant, autocli's runtime hint (wired in init), and the
-// literal the Ctrl-O bash function matches. It also enforces that the token is
+// literal the Ctrl-X f bash function matches. It also enforces that the token is
 // shell-safe so Tab inserts it cleanly (no %q backslash-mangling, one word).
 func TestFieldHintTokenConsistent(t *testing.T) {
 	if cf.FieldNameHint != FieldHintToken {
@@ -41,7 +41,7 @@ func TestFieldHintTokenConsistent(t *testing.T) {
 	if !strings.HasSuffix(ValueHintToken, FieldHintToken) {
 		t.Errorf("ValueHintToken %q no longer ends with FieldHintToken %q — revisit the cleanup ordering comment", ValueHintToken, FieldHintToken)
 	}
-	if strings.Index(FieldKeybindingScript, `"Values-Use-Ctrl-O" "Use-Ctrl-O"`) < 0 {
+	if strings.Index(FieldKeybindingScript, `"Values-Use-Ctrl-X-f" "Use-Ctrl-X-f"`) < 0 {
 		t.Errorf("placeholder cleanup must test the value token before the field token")
 	}
 }

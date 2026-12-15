@@ -4,7 +4,7 @@
   scripts/playground-test.sh (serves this dir, drives headless Chrome,
   greps the results). Exercises the REAL page in iframes: the
   help-at-cursor button (caret math + -cursor-stage/-help-at protocol
-  through the WASM), the Alt-h keydown path, and share-link loading.
+  through the WASM), the Ctrl-X keydown path, and share-link loading.
 
   Headless gotcha this harness works around: Chrome's
   - -virtual-time-budget fast-forwards timers, so a plain setTimeout poll
@@ -115,11 +115,30 @@ async function run() {
     await w.helpAtCursor();
     record("empty-help-overview", /Unix-style data processing|COMMANDS|subcommand/i.test(output()), output().slice(0, 120));
 
-    // 5. Alt-h keydown path reaches the same handler.
+    // 5. Ctrl-X h keydown path reaches the same handler, the CLI's keys
+    //    (Alt-h until 2026-12-15); Alt-h no longer does anything.
+    const ctrlX = (k) => {
+        ta.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'x', ctrlKey: true, bubbles: true, cancelable: true }));
+        ta.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    };
     const p5 = "ssql from employees.csv | ssql sort -desc salary";
     ta.value = p5; ta.selectionStart = ta.selectionEnd = p5.length;
-    ta.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'h', altKey: true, bubbles: true }));
-    record("alt-h-keydown", /descending|Sort/i.test(output()), output().slice(0, 200));
+    doc.getElementById('output').textContent = '';
+    ta.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'h', altKey: true, bubbles: true, cancelable: true }));
+    await new Promise(r => setTimeout(r, 50));
+    record("alt-h-retired", !/descending/i.test(output()), output().slice(0, 200));
+    doc.getElementById('output').textContent = '';
+    ctrlX('h');
+    await new Promise(r => setTimeout(r, 300));
+    record("ctrl-x-h-keydown", /descending|Sort/i.test(output()), output().slice(0, 200));
+    // Ctrl-X ? lists the keys; Ctrl-X with text selected is left to cut.
+    ctrlX('?');
+    record("ctrl-x-keys", /Ctrl-X f/.test(output()) && /Ctrl-X o/.test(output()), output().slice(0, 200));
+    ta.selectionStart = 0; ta.selectionEnd = 4;
+    const cut = new w.KeyboardEvent('keydown', { key: 'x', ctrlKey: true, bubbles: true, cancelable: true });
+    ta.dispatchEvent(cut);
+    record("ctrl-x-selection-cuts", !cut.defaultPrevented, "Ctrl-X with a selection was swallowed");
+    ta.selectionStart = ta.selectionEnd = p5.length;
 
     // --- Tab completion ---
     const tab = async (shift) => { ta.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Tab', shiftKey: !!shift, bubbles: true, cancelable: true })); await settle(); };
@@ -159,7 +178,7 @@ async function run() {
     if (popupOpen()) key('Escape');
     record("tab-escape-closes", !popupOpen(), "popup still open");
 
-    // 10. Field-name slot: the engine answers Use-Ctrl-O, and Tab
+    // 10. Field-name slot: the engine answers Use-Ctrl-X-f, and Tab
     //     transparently completes from the LIVE upstream schema instead —
     //     popup lists the employees.csv fields.
     setLine("ssql from employees.csv | ssql where -if ");
@@ -168,11 +187,11 @@ async function run() {
         popupOpen() ? items().join(",") : "no popup; status: " + doc.getElementById('status').textContent);
     if (popupOpen()) key('Escape');
 
-    // 10b. Unique partial via explicit Ctrl-O: "sa" -> "salary ".
+    // 10b. Unique partial via explicit Ctrl-X f: "sa" -> "salary ".
     setLine("ssql from employees.csv | ssql where -if sa");
-    ta.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'o', ctrlKey: true, bubbles: true, cancelable: true }));
+    ctrlX('f');
     await settle();
-    record("ctrl-o-unique-insert", ta.value === "ssql from employees.csv | ssql where -if salary ", JSON.stringify(ta.value));
+    record("ctrl-x-f-unique-insert", ta.value === "ssql from employees.csv | ssql where -if salary ", JSON.stringify(ta.value));
 
     // 10c. PIPELINE-AWARE: after a group-by, the schema is the grouped
     //      fields + aggregates — salary must be gone, cnt present.

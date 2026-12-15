@@ -51,7 +51,7 @@ func jsWriteFile(this js.Value, args []js.Value) any {
 //
 // envObject (optional) sets environment variables for THIS invocation only
 // (restored afterwards). Needed because the wasm process env is frozen at
-// go.run(); mode env vars like SSQL_MODE=schema (Ctrl-O field completion)
+// go.run(); mode env vars like SSQL_MODE=schema (Ctrl-X f field completion)
 // must be settable per call. Safe: execCommand is synchronous and the
 // playground is single-threaded.
 func jsExec(this js.Value, jsArgs []js.Value) any {
@@ -119,7 +119,7 @@ var execCounter int
 func execCommand(args []string, stdinData string) (string, string, int) {
 	// Cursor-context protocol (-cursor-stage / -help-at / -complete-source):
 	// pure argv→string, no I/O redirection needed. Drives the playground's
-	// help-at-cursor button with the same code as the CLI's Alt-h binding.
+	// help-at-cursor button with the same code as the CLI's Ctrl-X h binding.
 	if out, errOut, code, ok := commands.HandleCursorProtocol(args, buildCommand); ok {
 		return out, errOut, code
 	}

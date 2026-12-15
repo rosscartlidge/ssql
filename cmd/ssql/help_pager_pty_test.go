@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// helpPagerPtyDriver: outside tmux, a long Alt-h answer (the function
+// helpPagerPtyDriver: outside tmux, a long Ctrl-X h answer (the function
 // reference, from inside an -if-expr argument) goes to $PAGER — the
 // framework-free "popup" for readers without tmux (DFC127 §3) — while a
 // short one (a flag's help) still prints inline. PAGER is a script that
@@ -44,7 +44,8 @@ def run(line, keys):
     send('eval "$(ssql -help-keybinding)"\n'); drain()
     send(line)
     time.sleep(0.5)
-    os.write(fd, keys)
+    os.write(fd, keys[:1]); time.sleep(0.3)   # Ctrl-X, a pause a person leaves
+    os.write(fd, keys[1:])
     time.sleep(1.2)
     after = drain().decode(errors="replace")
     os.write(fd, b"\x03\n"); time.sleep(0.2); os.close(fd)
@@ -52,10 +53,10 @@ def run(line, keys):
 
 try:
     open(pagerLog, "w").close()
-    long_out = run("ssql from x.csv | ssql where -if-expr 'salary > ", b"\x1bh")
+    long_out = run("ssql from x.csv | ssql where -if-expr 'salary > ", b"\x18h")
     long_pager = open(pagerLog).read()
     open(pagerLog, "w").close()
-    short_out = run("ssql group-by dept -sum", b"\x1bh")
+    short_out = run("ssql group-by dept -sum", b"\x18h")
     short_pager = open(pagerLog).read()
 except Exception as e:
     print("SKIP:", e); sys.exit(0)
@@ -69,7 +70,7 @@ if not (ok_long and ok_short):
 sys.exit(0 if (ok_long and ok_short) else 1)
 `
 
-// TestHelpPagerPTY: without tmux, Alt-h's long answers open in the pager
+// TestHelpPagerPTY: without tmux, Ctrl-X h's long answers open in the pager
 // and short ones print inline — through a real 24-row pty.
 func TestHelpPagerPTY(t *testing.T) {
 	t.Parallel()

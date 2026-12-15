@@ -12,7 +12,7 @@ It is a branch of the [learning path](README.md#learning-path) after the
 [CLI Codelab](cli-codelab.md), which introduced the same ideas in one
 section ([Nested JSON](cli-codelab.md#nested-json-lists-and-objects-in-a-field));
 it assumes that codelab's vocabulary — `from … | … | to table`, `where`,
-`group-by`, `update -set-expr` — and the prompt's Tab / Ctrl-O. Every
+`group-by`, `update -set-expr` — and the prompt's Tab / Ctrl-X f. Every
 block *is* run by the codelab runner
 (`./codelab-run.sh doc/cli-nested-data.md` beside the data `ssql codelab`
 writes, or [`doc/codelab-data/codelab-run.sh`](codelab-data/codelab-run.sh)
@@ -68,8 +68,8 @@ ssql from events.jsonl | ssql sort id | ssql to table
 The schema header says what each field is. Ask for it the way
 completion does, and notice the nested names it lists for the object
 field — `addr.city`, `addr.zip`, and on into nested objects to three
-levels (`addr.geo.lat`) — which is why Ctrl-O can complete them at the
-prompt. Ctrl-O at a value slot samples through the same path, so
+levels (`addr.geo.lat`) — which is why Ctrl-X f can complete them at the
+prompt. Ctrl-X f at a value slot samples through the same path, so
 `where -if addr.city eq` offers the cities, and a list field offers its
 JSON text, quoted for the shell:
 

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TestCompletionFieldValueSourceLocal: Ctrl-O value sampling reads
+// TestCompletionFieldValueSourceLocal: Ctrl-X f value sampling reads
 // local line formats through ssql's own readers, so a dotted field
 // samples through the path walk and a nested value is offered as its
 // JSON text (autocli's line sampler could not open a JSON array file,

@@ -19,9 +19,8 @@ func emittedScripts() []string {
 }
 
 // TestKeyBindingsInSync is the anti-drift guard over the scripts as
-// emitted. Every key bound must be a KeyBindings row's; every row is
-// bound in every keymap — Seq in emacs, plus ViSeq where it has one, and
-// in vi-insert and vi-command its ViSeq or, without one, Seq; and no
+// emitted. Every key bound must be a KeyBindings row's; every action row
+// is bound to the same key in emacs, vi-insert and vi-command; and no
 // ESC-prefixed key is bound in a vi keymap, where ESC leaves insert mode
 // and ESC h is the cursor moving left (Ross, 2026-11-03, set -o vi).
 func TestKeyBindingsInSync(t *testing.T) {
@@ -43,14 +42,9 @@ func TestKeyBindingsInSync(t *testing.T) {
 			want[[3]string{"vi-command", editRewriteSeq, kb.Fn}] = true
 			continue
 		}
-		vi := kb.Seq
-		want[[3]string{"emacs", kb.Seq, kb.Fn}] = true
-		if kb.ViSeq != "" {
-			vi = kb.ViSeq
-			want[[3]string{"emacs", kb.ViSeq, kb.Fn}] = true
+		for _, m := range []string{"emacs", "vi-insert", "vi-command"} {
+			want[[3]string{m, kb.Seq, kb.Fn}] = true
 		}
-		want[[3]string{"vi-insert", vi, kb.Fn}] = true
-		want[[3]string{"vi-command", vi, kb.Fn}] = true
 	}
 	for k := range bound {
 		if !want[k] {
@@ -63,6 +57,67 @@ func TestKeyBindingsInSync(t *testing.T) {
 	for k := range want {
 		if !bound[k] {
 			t.Errorf("KeyBindings wants %s %q → %s but no emitted script binds it", k[0], k[1], k[2])
+		}
+	}
+}
+
+// TestActionKeysAreCtrlX pins the family to one rule, Ctrl-X and a
+// letter, the same in every keymap (Ross, 2026-12-15): Alt keys work only
+// in emacs mode, and only where the terminal sends Option as Meta, and
+// Ctrl-O and Ctrl-T took bash's operate-and-get-next and transpose-chars.
+func TestActionKeysAreCtrlX(t *testing.T) {
+	want := map[string]string{
+		"_ssql_complete_field":    `\C-xf`,
+		"_ssql_optimise_pipeline": `\C-xo`,
+		"_ssql_help_at":           `\C-xh`,
+		"_ssql_help_keys":         `\C-x?`,
+		"_ssql_show_go":           `\C-xg`,
+		"_ssql_typed_run":         `\C-xr`,
+	}
+	got := map[string]string{}
+	for _, kb := range KeyBindings {
+		if kb.Edit {
+			continue
+		}
+		if got[kb.Fn] != "" {
+			t.Errorf("%s has two keys, %q and %q", kb.Fn, got[kb.Fn], kb.Seq)
+		}
+		got[kb.Fn] = kb.Seq
+	}
+	for fn, seq := range want {
+		if got[fn] != seq {
+			t.Errorf("%s is on %q, want %q", fn, got[fn], seq)
+		}
+	}
+	for fn, seq := range got {
+		if want[fn] == "" {
+			t.Errorf("%s (%q) is not in this test's table", fn, seq)
+		}
+	}
+}
+
+// TestRetiredKeysAreGivenBack: re-sourcing the scripts in a shell that
+// sourced an older one gives back each retired key still bound to ssql's
+// function, with bash's default where it has one (Ctrl-O, Ctrl-T), and
+// binds none of them.
+func TestRetiredKeysAreGivenBack(t *testing.T) {
+	all := strings.Join(emittedScripts(), "\n")
+	for _, r := range retiredKeys {
+		for _, m := range []string{"emacs", "vi-insert", "vi-command"} {
+			guard := `bind -m ` + m + ` -X 2>/dev/null | grep -qF '"` + r.Seq + `": "` + r.Fn + `"'`
+			if !strings.Contains(all, guard) {
+				t.Errorf("no script gives back %s %q (%s); want a line with %s", m, r.Seq, r.Fn, guard)
+			}
+			if d := r.Default[m]; d != "" && !strings.Contains(all, `bind -m `+m+` '"`+r.Seq+`": `+d+`'`) {
+				t.Errorf("%s %q is not given back its default %s", m, r.Seq, d)
+			}
+		}
+	}
+	for _, m := range bindLineRe.FindAllStringSubmatch(all, -1) {
+		for _, r := range retiredKeys {
+			if m[2] == r.Seq {
+				t.Errorf("%s binds the retired %q to %s", m[1], m[2], m[3])
+			}
 		}
 	}
 }

@@ -59,7 +59,7 @@ printf '%%s' "$READLINE_LINE"
 		// no upstream pipe → no-op
 		{"ssql group-by ", "ssql group-by "},
 	}
-	// VALUE phase: at a value slot Ctrl-O completes actual values from
+	// VALUE phase: at a value slot Ctrl-X f completes actual values from
 	// the pipeline's source file (no AUTOCLI_CACHE_FILE tab-dance).
 	friends := filepath.Join(dir, "friends.csv")
 	if err := os.WriteFile(friends,
@@ -81,10 +81,10 @@ printf '%%s' "$READLINE_LINE"
 		// Tab-inserted placeholders are deleted and completed for real —
 		// the VALUE token must be cleaned whole (it ends with the field
 		// token; wrong ordering would leave "Values-" behind).
-		struct{ in, want string }{base + " | ssql where -if dept eq Values-Use-Ctrl-O ", base + " | ssql where -if dept eq x "},
-		struct{ in, want string }{base + " | ssql group-by Use-Ctrl-O ", base + " | ssql group-by "},
+		struct{ in, want string }{base + " | ssql where -if dept eq Values-Use-Ctrl-X-f ", base + " | ssql where -if dept eq x "},
+		struct{ in, want string }{base + " | ssql group-by Use-Ctrl-X-f ", base + " | ssql group-by "},
 	)
-	// Nested data (DFC144 Level 2): Ctrl-O names paths to depth
+	// Nested data (DFC144 Level 2): Ctrl-X f names paths to depth
 	// (addr.geo.lat, not just addr.geo), samples values through the
 	// path walk, and single-quotes a value the shell would mangle (a
 	// JSON list's brackets and quotes, an apostrophe) — not only a
@@ -149,7 +149,7 @@ printf '%%s' "$READLINE_LINE"
 		t.Errorf("tee upstream:\n got=%q\nwant=%q", got, want)
 	}
 	if _, err := os.Stat(teeOut); err == nil {
-		t.Errorf("Ctrl-O ran an upstream tee: %s was written", teeOut)
+		t.Errorf("Ctrl-X f ran an upstream tee: %s was written", teeOut)
 	}
 
 	// Regression (user-found): tab-completing a filename exports
@@ -193,8 +193,8 @@ func TestFieldKeybindingEmitted(t *testing.T) {
 		t.Fatalf("-field-keybinding: %v", err)
 	}
 	for _, want := range []string{"_ssql_complete_field", "READLINE_LINE", "SSQL_MODE=schema", "generate schema",
-		`bind -m emacs -x '"\C-o": _ssql_complete_field'`,
-		`bind -m vi-insert -x '"\C-o": _ssql_complete_field'`} {
+		`bind -m emacs -x '"\C-xf": _ssql_complete_field'`,
+		`bind -m vi-insert -x '"\C-xf": _ssql_complete_field'`} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("keybinding script missing %q", want)
 		}

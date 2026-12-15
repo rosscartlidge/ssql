@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **The shell keys are now all Ctrl-X and a key, the same in emacs and vi mode:** Ctrl-X f completes a field name or value (was Ctrl-O), Ctrl-X o optimises the pipeline (was Ctrl-T), Ctrl-X h is help at the cursor (was Alt-h), Ctrl-X g shows the generated Go (was Alt-g), Ctrl-X r compiles and runs it (was Alt-r), and Ctrl-X ? lists the keys (was Alt-H). Alt keys only worked in emacs mode, and on a Mac only with Option set to act as Meta; Ctrl-O and Ctrl-T took bash's own operate-and-get-next and transpose-chars. Re-running `eval "$(ssql -shell-init)"` in an open shell gives the old keys back to bash. Tab's reminder in a field slot is now `Use-Ctrl-X-f`. The playground and the explore page use the same keys (Ctrl-X with text selected is still cut), and the FAQ names them.
+
 ## [4.148.12] - 2026-12-15
 
 ### Fixed

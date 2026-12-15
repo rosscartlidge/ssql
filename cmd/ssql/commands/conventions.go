@@ -44,7 +44,7 @@ func RegisterConventions(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 // ConventionsReference is the concise overview printed by `ssql conventions`
 // (no args). Single source of truth; keep in sync with the per-category detail
 // below and the deeper docs (doc/EXPRESSIONS.md, CLAUDE.md). Scope: cross-command
-// behaviors that surprise people — NOT per-command help (use -help / Alt-h) and
+// behaviors that surprise people — NOT per-command help (use -help / Ctrl-X h) and
 // NOT the expression language (use `ssql functions`).
 const ConventionsReference = `SSQL CONVENTIONS (system-wide semantics):
 
@@ -249,7 +249,7 @@ process substitution
 
     ssql from a.csv | ssql join <(ssql from b.csv) -on a_id id
 
-  (Ctrl-O completes the join's right-side fields from the procsub — see the
+  (Ctrl-X f completes the join's right-side fields from the procsub — see the
   shell integration: eval "$(ssql -shell-init)".)
 `
 
@@ -270,7 +270,7 @@ dotted paths wherever a field name goes
   target of cast -type, rename -as, exclude, fill or update -set it is
   refused by name (flatten first, or rebuild the object with -set-expr).
   A literal field whose name contains a dot wins over the path reading.
-  Schema mode and Ctrl-O list an object's keys as completable paths (one
+  Schema mode and Ctrl-X f list an object's keys as completable paths (one
   level); a list index is typed by hand.
 
     ssql from events.jsonl | ssql where -if addr.city eq NYC | ssql group-by addr.city -count n
@@ -384,7 +384,7 @@ generate go | sql | ssql
     (export SSQL_MODE=record; ssql from x.csv | ssql where -if a gt 1 | ssql to table) \
       | ssql generate sql | duckdb
 
-  Authoring help: Alt-g shows the generated Go; Alt-r compiles and runs it;
-  Ctrl-T optimises the pipeline in place (all via eval "$(ssql -shell-init)";
-  in vi mode, Ctrl-X g and Ctrl-X r).
+  Authoring help: Ctrl-X g shows the generated Go; Ctrl-X r compiles and
+  runs it; Ctrl-X o optimises the pipeline in place (all via
+  eval "$(ssql -shell-init)", in emacs and vi mode alike).
 `

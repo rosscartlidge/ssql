@@ -1,7 +1,7 @@
 # tmux for the ssql Codelab
 
 tmux is optional for the [CLI Codelab](cli-codelab.md): without it,
-ssql's Alt-h, Alt-g and Alt-r answers open in your pager (long ones) or
+ssql's Ctrl-X h, Ctrl-X g and Ctrl-X r answers open in your pager (long ones) or
 print below the prompt (short ones), and everything works. With it they
 open as popups over your command line and vanish when you are done, and
 your session survives closing the terminal. tmux is a terminal multiplexer:
@@ -38,7 +38,7 @@ cat >> ~/.tmux.conf <<'TMUXCONF'
 set -g mouse on                  # wheel scrolls, drag selects, click focuses a pane
 set -g history-limit 50000       # how many lines the wheel can scroll back through
 set -s set-clipboard on          # a drag-select also goes to the system clipboard where the terminal allows it
-set -sg escape-time 10           # Alt-h / Alt-g / Alt-r register at once (default 500 ms feels stuck)
+set -sg escape-time 10           # Esc registers at once (default 500 ms feels stuck in vi mode)
 TMUXCONF
 tmux source-file ~/.tmux.conf    # apply to the running session (new sessions read it anyway)
 ```
@@ -64,10 +64,11 @@ What you get:
 - **Pasting into tmux** from outside works as usual: middle-click or the
   terminal's paste shortcut.
 
-The `escape-time` line matters for ssql: Alt-h is sent to bash as
-Escape then h, and tmux waits `escape-time` milliseconds to decide
-whether an Escape starts a key sequence. At the default 500 ms the
-popups feel delayed; at 10 ms they are instant.
+The `escape-time` line is for Esc: tmux waits `escape-time` milliseconds
+to decide whether an Escape starts a key sequence, so at the default
+500 ms leaving insert mode in vi feels stuck; at 10 ms it is instant.
+ssql's keys are all Ctrl-X and a letter, which tmux passes straight
+through.
 
 ## 3. Leave and come back
 
@@ -108,10 +109,10 @@ Ctrl-b x        close the current pane
   empty). Without tmux a long answer opens in your pager (`q` to return)
   and a short one prints inline — everything still works, tmux just
   looks nicer.
-- **Alt-h does nothing.** The terminal is keeping Alt for itself: press
-  Ctrl-X then h, or on macOS enable "Use Option as Meta key" in the
-  terminal's keyboard settings. In vi mode the Alt keys are not bound
-  (Esc leaves insert mode there): use Ctrl-X h, g and r.
+- **Ctrl-X h does nothing.** The shell has not loaded the bindings:
+  `bind -X | grep _ssql` lists them; run `eval "$(ssql -shell-init)"`
+  (and check it is in `~/.bashrc`). Since v4.149 there are no Alt keys;
+  Alt-h was the old help key.
 - **Colours look off** after enabling the mouse. Add
   `set -g default-terminal "tmux-256color"` to `~/.tmux.conf`.
 - **A setting did not take.** `~/.tmux.conf` is read when the tmux

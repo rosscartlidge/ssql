@@ -9,8 +9,8 @@ import (
 )
 
 // codePtyDriver drives a real pty: spawns interactive bash, sources
-// `ssql -code-keybinding`, types an ssql pipeline, presses Alt-g (emacs) or
-// Ctrl-X g (vi, where ESC leaves insert mode and is never bound), and
+// `ssql -code-keybinding`, types an ssql pipeline, presses Ctrl-X g (with the
+// pause a person leaves between the two keys), and
 // checks the generated Go was shown, under a low keyseq-timeout; this is
 // why a pty is mandatory. TMUX is
 // unset so the binding takes the inline branch we can scrape. Prints "MODE:
@@ -40,8 +40,8 @@ def run(vi):
         send("set -o vi\n"); drain()
     send("ssql from csv %s | ssql to table" % csv)
     time.sleep(0.5)
-    # Alt-g in emacs; Ctrl-X g in vi, where ESC leaves insert mode
-    os.write(fd, b"\x18g" if vi else b"\x1bg")
+    # Ctrl-X g in every keymap, with the pause a person leaves
+    os.write(fd, b"\x18"); time.sleep(0.3); os.write(fd, b"g")
     time.sleep(0.9)
     after = drain().decode(errors="replace")
     os.write(fd, b"\x03\n"); time.sleep(0.2); os.close(fd)
@@ -62,7 +62,8 @@ sys.exit(0 if (ok_e and ok_v) else 1)
 
 // TestCodeKeybindingPTY exercises the show-generated-code keybinding through a
 // real pseudo-terminal in both emacs and vi modes under a low keyseq-timeout —
-// the conditions an ESC-prefixed single key (Alt-g) must survive.
+// the conditions a Ctrl-X key must survive (vi-insert binds Ctrl-X itself
+// unless the script unbinds it).
 func TestCodeKeybindingPTY(t *testing.T) {
 	t.Parallel()
 	py, err := exec.LookPath("python3")

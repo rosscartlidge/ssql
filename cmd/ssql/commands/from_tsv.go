@@ -248,7 +248,7 @@ func executeFromTSV(inputFile string, types typeArgs, generate bool) error {
 		}
 		// Same delimiter auto-detection as the readers and typed
 		// sampling (first non-identifier byte; default tab) — a raw
-		// tab split here made Ctrl-O field completion on a
+		// tab split here made Ctrl-X f field completion on a
 		// pipe-delimited file offer one bogus "name|age|dept" field.
 		br := bufio.NewReader(r)
 		line, _ := br.ReadString('\n')

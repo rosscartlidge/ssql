@@ -7,8 +7,8 @@ import (
 	cf "github.com/rosscartlidge/autocli/v4"
 )
 
-// Cursor-context analysis for the interactive keybindings (Ctrl-O field
-// completion, Alt-h help-at-cursor). The bash bindings used to split the line
+// Cursor-context analysis for the interactive keybindings (Ctrl-X f field
+// completion, Ctrl-X h help-at-cursor). The bash bindings used to split the line
 // on the last "|" with `${line%|*}` / `${line##*|}`, which is NOT paren-aware:
 // a "|" inside a process substitution `<(ssql … | ssql …)` was mistaken for a
 // top-level pipe, producing a malformed upstream. These helpers do the split
@@ -63,7 +63,7 @@ func topLevelStageSpans(s string) [][2]int {
 
 // SplitPipeline divides a shell line into the part before the ssql
 // pipeline, the maximal contiguous run of `ssql …` stages, and the part
-// after it — so Alt-r/Alt-g can compile the ssql stages alone and leave
+// after it — so Ctrl-X r/Ctrl-X g can compile the ssql stages alone and leave
 // the rest of the line where the user typed it: `cat x | ssql from csv -
 // | ssql count | tee n.txt` → ("cat x |", "ssql from csv - | ssql count",
 // "| tee n.txt"). A redirection on the last ssql stage (`ssql to table >
@@ -261,7 +261,7 @@ func tokenizeStageOpen(s string) ([]string, bool) {
 
 // rightFieldCompleter marks an argument that names a field of a
 // command's SIDE source, its FILE or <(…)> — join's -on 2nd, -as 1st and
-// -asof-on 2nd. Tab can't see that source, so it hints Ctrl-O; Ctrl-O finds
+// -asof-on 2nd. Tab can't see that source, so it hints Ctrl-X f; Ctrl-X f finds
 // the slot by this declaration (rightFieldSlot), so a new side-field
 // flag, or a new two-input command, needs no second list to drift from.
 type rightFieldCompleter struct{}
@@ -319,7 +319,7 @@ func CursorTopLevelStage(before string) string {
 }
 
 // ExprArgAtCursor reports whether the cursor sits on an expression
-// argument of an expression-bearing flag — so the Alt-h help can
+// argument of an expression-bearing flag — so the Ctrl-X h help can
 // append the function reference. Derived from the builders'
 // Arg(...).Expression() declarations via the completion engine's own
 // cursor analysis (DFC116 F3): the hand-maintained (command, flag,
@@ -347,12 +347,12 @@ func ValueSourceFile(before string, tree *cf.Command) string {
 	return upstreamFile(src)
 }
 
-// ValueSample is ValueSourceFile for the terminal's Ctrl-O (-value-sample).
+// ValueSample is ValueSourceFile for the terminal's Ctrl-X f (-value-sample).
 // The upstream is the authority on the values that reach the cursor: a
 // column a join, update or rename makes exists in no file, and a where
 // narrows what does. So an upstream of more than one stage is run and its
 // first records are the sample (sampleUpstream), when it is safe to run
-// on a keypress; otherwise the source file. Until 2026-11-02 Ctrl-O always
+// on a keypress; otherwise the source file. Until 2026-11-02 Ctrl-X f always
 // sampled the last file the upstream named: Ross's `… | ssql join
 // relationship.csv -using relationship | … | ssql where -if a_kind_name
 // eq ^O` sampled relationship.csv, found no a_kind_name, and listed field

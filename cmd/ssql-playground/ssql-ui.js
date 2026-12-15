@@ -1,6 +1,6 @@
 // ssql-ui.js — the shared interactive layer for ssql WASM pages
 // (browser playground AND `to explore -wasm` output). One implementation
-// of: paren-aware help-at-cursor (Alt-h), Tab / as-you-type completion
+// of: paren-aware help-at-cursor (Ctrl-X h), Tab / as-you-type completion
 // (commands, flags, operators, files, pipeline-aware field names and
 // values), the passive suggestion popup, the pipeline parser (procsub
 // aware) and executor.
@@ -109,13 +109,15 @@ function clearTransientStatus() {
 //                 where result = {stdout, stderr, exitCode} (required)
 //         ready:  () => bool (default: window.ssqlUIReady)
 //         schemaFields: async (before) => fields|null — pipeline-aware
-//                 field-name provider (Ctrl-O). Omit when the executor
+//                 field-name provider (Ctrl-X f). Omit when the executor
 //                 can't run schema-mode pipelines (e.g. the HTTP head
 //                 binding); field slots then fall back to a status hint.
 //         bigValueSource: (file) => bool — skip as-you-type value
 //                 sampling for large sources (default: vFS size check;
 //                 the HTTP binding uses () => false — sampling happens
-//                 server-side and is capped there). }
+//                 server-side and is capped there).
+//         optimizer: () => fn|null — what Ctrl-X o runs, looked up at the
+//                 keypress (omit: no optimiser). }
 function createCompletionBinding(opts) {
     const ta = opts.input;
     const exec = opts.exec;
@@ -167,7 +169,7 @@ function createCompletionBinding(opts) {
         if (!ready()) return;
         const ctx = await cursorContext();
         if (!ctx) {
-            showOutput({ stdout: '', stderr: 'Put the cursor on an ssql command or flag, then ask for help (Alt-h).', exitCode: 1 }, 'Help');
+            showOutput({ stdout: '', stderr: 'Put the cursor on an ssql command or flag, then ask for help (Ctrl-X h).', exitCode: 1 }, 'Help');
             return;
         }
         const res = await exec(['-help-at', String(ctx.pos), ...ctx.args], '');
@@ -209,7 +211,7 @@ function createCompletionBinding(opts) {
                 } catch (e) { /* not a directive — ignore the line */ }
                 continue;
             }
-            if (/^<.*>$/.test(l) || l === 'Use-Ctrl-O' || l === 'Values-Use-Ctrl-O') hints.push(l);
+            if (/^<.*>$/.test(l) || l === 'Use-Ctrl-X-f' || l === 'Values-Use-Ctrl-X-f') hints.push(l);
             else cands.push(l);
         }
         return { cands, hints };
@@ -298,7 +300,7 @@ function createCompletionBinding(opts) {
     // the upstream (or, for a join's right side, from the right-source
     // file via -complete-source). <field-name>/<result-field>/<name>
     // are names the user INVENTS and stay non-completable.
-    const FIELD_HINTS = ['Use-Ctrl-O', '<FIELD>', '<field>', '<right-field>'];
+    const FIELD_HINTS = ['Use-Ctrl-X-f', '<FIELD>', '<field>', '<right-field>'];
     const hasFieldHint = (hints) => hints.some(h => FIELD_HINTS.includes(h));
 
     async function completeAtCursor() {
@@ -314,15 +316,15 @@ function createCompletionBinding(opts) {
                 else setTransientStatus('A field name goes here (type it — this input has no upstream schema view)');
                 return;
             }
-            if (hints.includes('Values-Use-Ctrl-O')) {
+            if (hints.includes('Values-Use-Ctrl-X-f')) {
                 setTransientStatus('A field value goes here, but no source file was found to sample values from');
             } else if (hints.length) {
                 const friendly = {
                     '<name>': 'a new field name goes here — your choice, just type it',
-                    '<expression>': 'an expression goes here — press "? Help" (Alt-h) for the function reference',
-                    '<init-expr>': 'an init expression, e.g. {s:0} — see "? Help" (Alt-h)',
-                    '<every-expr>': 'a per-record expression, e.g. {s:s+salary} — see "? Help" (Alt-h)',
-                    '<final-expr>': 'a final expression over the state, e.g. s — see "? Help" (Alt-h)',
+                    '<expression>': 'an expression goes here — press "? Help" (Ctrl-X h) for the function reference',
+                    '<init-expr>': 'an init expression, e.g. {s:0} — see "? Help" (Ctrl-X h)',
+                    '<every-expr>': 'a per-record expression, e.g. {s:s+salary} — see "? Help" (Ctrl-X h)',
+                    '<final-expr>': 'a final expression over the state, e.g. s — see "? Help" (Ctrl-X h)',
                     '<FILE>': 'a file path goes here',
                 };
                 setTransientStatus(hints.map(h => friendly[h] || ('expected here: ' + h)).join(' · '));
@@ -374,10 +376,46 @@ function createCompletionBinding(opts) {
         autoSuggestTimer = setTimeout(autoSuggest, 150);
     });
 
+    // The terminal's keys (ssql -shell-init): Ctrl-X, then a key. With
+    // text selected Ctrl-X is still cut (on a Mac cut is Cmd-X anyway);
+    // the second key may be typed with Ctrl still held.
+    function showKeys() {
+        const text = 'ssql key bindings\n\n' +
+            '  Tab        complete a command, flag, file, field or value\n' +
+            '  Ctrl-X f   complete a field name or value from the upstream pipeline\n' +
+            '  Ctrl-X h   help for the flag / command under the cursor\n' +
+            (optimizer() ? '  Ctrl-X o   optimise the pipeline\n' : '') +
+            '  Ctrl-X ?   list these key bindings\n\n' +
+            'In a terminal, eval "$(ssql -shell-init)" gives the same keys, and Ctrl-X g / Ctrl-X r for the generated Go.';
+        if (typeof showOutput === 'function') showOutput({ stdout: text, stderr: '', exitCode: 0 }, 'Keys');
+        else setTransientStatus('Ctrl-X f field · Ctrl-X h help · Ctrl-X ? keys');
+    }
+    // Looked up at the keypress: the page defines its optimiser after
+    // this file loads.
+    const optimizer = () => (opts.optimizer ? opts.optimizer() : null);
+    const ctrlXActions = {
+        f: fieldCompleteAtCursor,
+        h: helpAtCursor,
+        o: () => { const f = optimizer(); if (f) f(); else setTransientStatus('Ctrl-X o: no optimiser here'); },
+        '?': showKeys,
+    };
+    let ctrlXPending = false;
+
     ta.addEventListener('keydown', e => {
-        if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'h' || e.key === 'H')) {
+        if (ctrlXPending) {
+            if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+            ctrlXPending = false;
+            clearTransientStatus();
             e.preventDefault();
-            helpAtCursor();
+            const act = ctrlXActions[e.key === '?' ? '?' : e.key.toLowerCase()];
+            if (act) act();
+            return;
+        }
+        if (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'x' || e.key === 'X') && ta.selectionStart === ta.selectionEnd) {
+            e.preventDefault();
+            hideCompletions();
+            ctrlXPending = true;
+            setTransientStatus('Ctrl-X: then f (field), h (help), ' + (optimizer() ? 'o (optimise), ' : '') + '? (keys)');
             return;
         }
         if (compState) {
@@ -408,19 +446,14 @@ function createCompletionBinding(opts) {
             completeAtCursor();
             return;
         }
-        // Ctrl-O: explicit field-name completion, CLI parity.
-        if (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'o' || e.key === 'O')) {
-            e.preventDefault();
-            fieldCompleteAtCursor();
-        }
     });
-    ta.addEventListener('blur', () => setTimeout(hideCompletions, 150));
+    ta.addEventListener('blur', () => { ctrlXPending = false; setTimeout(hideCompletions, 150); });
 
-    return { helpAtCursor, completeAtCursor, fieldCompleteAtCursor, hideCompletions, cursorContext };
+    return { helpAtCursor, completeAtCursor, fieldCompleteAtCursor, hideCompletions, cursorContext, showKeys };
 }
 window.ssqlUIBindCompletion = createCompletionBinding;
 
-// --- Pipeline-aware field-name completion (the CLI's Ctrl-O) ---
+// --- Pipeline-aware field-name completion (the CLI's Ctrl-X f) ---
 // -complete-source picks the command whose schema feeds the cursor;
 // that upstream runs through the pipeline simulator under
 // SSQL_MODE=schema and `generate schema` prints the field names. WASM
@@ -465,6 +498,8 @@ const ssqlUIPipelineBinding = createCompletionBinding({
     input: document.getElementById('pipeline'),
     exec: (args, stdin, env) => ssqlExec(args, stdin, env),
     schemaFields: (before) => schemaFieldsAtCursor(before),
+    // The playground's Optimize button; the explore page has none.
+    optimizer: () => (typeof window.optimizePipeline === 'function' ? window.optimizePipeline : null),
 });
 function helpAtCursor() { return ssqlUIPipelineBinding.helpAtCursor(); }
 function completeAtCursor() { return ssqlUIPipelineBinding.completeAtCursor(); }

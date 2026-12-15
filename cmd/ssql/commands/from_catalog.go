@@ -149,7 +149,7 @@ func registerFromCatalog(cmd *cf.SubcommandBuilder) {
 // source file PATH (for downstream value sampling); we no longer emit a
 // field-NAME cache. Same-command `-if <field>` still completes from the
 // catalog file directly via FieldsFromFlag("FILE"); downstream field names
-// come from the pipeline-aware path (ssql's Ctrl-O). Previously this replaced
+// come from the pipeline-aware path (ssql's Ctrl-X f). Previously this replaced
 // FileCompleter's directive with the catalog's metadata-column names — a
 // cross-pipe name cache that went stale on transforms, now removed.
 func completeCatalogFile(ctx cf.CompletionContext) ([]string, error) {

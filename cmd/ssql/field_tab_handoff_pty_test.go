@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-// tabHandoffPtyDriver verifies the Tab→Ctrl-O hand-off end to end: at a field
+// tabHandoffPtyDriver verifies the Tab→Ctrl-X f hand-off end to end: at a field
 // position Tab can't resolve (downstream of a pipe), bash completion inserts
-// the "Use-Ctrl-O" placeholder; pressing Ctrl-O then deletes that placeholder
+// the "Use-Ctrl-X-f" placeholder; pressing Ctrl-X f then deletes that placeholder
 // and completes from the live upstream schema. Drives a real pty in emacs and
 // vi under a low keyseq-timeout. Both the completion script and the field
 // keybinding are sourced. Prints "MODE: PASS|FAIL" per mode; "SKIP" + exit 0
@@ -50,14 +50,14 @@ def run(vi):
     os.write(fd, b"\t")                  # Tab → inserts the placeholder
     time.sleep(0.7)
     after_tab = drain().decode(errors="replace")
-    os.write(fd, b"\x0f")                # Ctrl-O → strip placeholder + complete
+    os.write(fd, b"\x18"); time.sleep(0.3); os.write(fd, b"f")  # Ctrl-X, a pause, f
     time.sleep(0.9)
     after_co = drain().decode(errors="replace")
     os.write(fd, b"\x03\n"); time.sleep(0.2); os.close(fd)
     tab_line = seg(after_tab, "group-by")
     co_line  = seg(after_co, "group-by")
-    # PASS: Tab inserted the placeholder; Ctrl-O removed it and completed 'dept'.
-    return ("Use-Ctrl-O" in tab_line) and ("Use-Ctrl-O" not in co_line) and ("dept" in co_line)
+    # PASS: Tab inserted the placeholder; Ctrl-X f removed it and completed 'dept'.
+    return ("Use-Ctrl-X-f" in tab_line) and ("Use-Ctrl-X-f" not in co_line) and ("dept" in co_line)
 
 try:
     ok_e = run(False)
@@ -69,7 +69,7 @@ print("vi:", "PASS" if ok_v else "FAIL")
 sys.exit(0 if (ok_e and ok_v) else 1)
 `
 
-// TestFieldTabHandoffPTY exercises the Tab→Ctrl-O field-completion hand-off
+// TestFieldTabHandoffPTY exercises the Tab→Ctrl-X f field-completion hand-off
 // through a real pty in both emacs and vi modes.
 func TestFieldTabHandoffPTY(t *testing.T) {
 	t.Parallel()
@@ -101,6 +101,6 @@ func TestFieldTabHandoffPTY(t *testing.T) {
 		t.Skipf("pty unavailable: %s", strings.TrimSpace(got))
 	}
 	if err != nil || !strings.Contains(got, "emacs: PASS") || !strings.Contains(got, "vi: PASS") {
-		t.Fatalf("Tab→Ctrl-O hand-off failed in a real pty (err=%v):\n%s", err, got)
+		t.Fatalf("Tab→Ctrl-X f hand-off failed in a real pty (err=%v):\n%s", err, got)
 	}
 }

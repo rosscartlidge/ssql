@@ -6,7 +6,7 @@ import (
 )
 
 // TestSplitPipeline: the shell line is divided into what runs before the
-// ssql stages, the ssql stages, and what runs after — so Alt-r compiles
+// ssql stages, the ssql stages, and what runs after — so Ctrl-X r compiles
 // only the middle and the user's pager/redirect/producer stay in place.
 func TestSplitPipeline(t *testing.T) {
 	cases := []struct{ line, prefix, seg, suffix string }{

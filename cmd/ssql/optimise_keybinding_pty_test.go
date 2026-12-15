@@ -10,7 +10,7 @@ import (
 
 // optimisePtyDriver drives a real pty: spawns interactive bash, sources
 // `ssql -optimise-keybinding`, types a pipeline with two `where`s, presses
-// Ctrl-T, and checks the line was rewritten so the wheres merged — in
+// Ctrl-X o, and checks the line was rewritten so the wheres merged — in
 // both emacs and vi modes under a low keyseq-timeout. Prints
 // "MODE: PASS|FAIL" per mode; "SKIP: <reason>" + exit 0 if no usable pty.
 const optimisePtyDriver = `
@@ -38,7 +38,7 @@ def run(vi):
         send("set -o vi\n"); drain()
     send("ssql from csv %s | ssql where -if age gt 20 | ssql where -if dept eq eng | ssql limit 2" % csv)
     time.sleep(0.5)
-    os.write(fd, b"\x14")                # Ctrl-T
+    os.write(fd, b"\x18"); time.sleep(0.3); os.write(fd, b"o")  # Ctrl-X, a pause, o
     time.sleep(1.0)
     after = drain().decode(errors="replace")
     os.write(fd, b"\x03\n"); time.sleep(0.2); os.close(fd)
@@ -47,8 +47,8 @@ def run(vi):
     segs = [re.sub(r'\x1b\[[0-9;?]*[A-Za-z]|\x1b[A-Za-z]', '', s) for s in after.split("\r")]
     cand = [s for s in segs if "ssql from csv" in s and "where" in s]
     line = cand[-1] if cand else ""
-    # PASS: the two wheres merged into one (count of "ssql where" == 1) and no literal ^T.
-    return (line.count("ssql where") == 1) and ("dept eq eng" in line) and ("age gt 20" in line) and ("^T" not in line)
+    # PASS: the two wheres merged into one (count of "ssql where" == 1) and no literal ^X or o.
+    return (line.count("ssql where") == 1) and ("dept eq eng" in line) and ("age gt 20" in line) and ("^X" not in line) and ("limit 2o" not in line)
 
 try:
     ok_e = run(False)

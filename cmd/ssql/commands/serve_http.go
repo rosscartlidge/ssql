@@ -746,7 +746,7 @@ func serveExplorePage(w http.ResponseWriter, r *http.Request, o serveHTTPOptions
 }
 
 // serveSchemaFields answers pipeline-aware field-name completion (the
-// CLI's Ctrl-O, the wasm tail's schemaFieldsAtCursor) for HTTP-bound
+// CLI's Ctrl-X f, the wasm tail's schemaFieldsAtCursor) for HTTP-bound
 // inputs: run the given upstream pipeline under SSQL_MODE=schema —
 // commands transform a schema header instead of data, so only file
 // headers are read — then `generate schema` prints the field names.

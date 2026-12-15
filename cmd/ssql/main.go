@@ -140,7 +140,7 @@ func buildRootCommand() *cf.Command {
 func main() {
 	var err error
 	// Paren-aware cursor-context protocol (-complete-source, -cursor-stage,
-	// -help-at) for the Ctrl-O / Alt-h keybindings — shared with the browser
+	// -help-at) for the Ctrl-X f / Ctrl-X h keybindings — shared with the browser
 	// playground via commands.HandleCursorProtocol. WriteString (not
 	// fmt.Print) because the text may contain %. See commands/cursor_context.go
 	// for why the bash split couldn't do this itself.

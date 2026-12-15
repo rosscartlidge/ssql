@@ -11,11 +11,13 @@ import (
 // helpPtyDriver drives a real pty: spawns interactive bash, sources
 // `ssql -help-keybinding`, types an ssql command with the cursor on the
 // "-sum" flag, and checks Ctrl-X h prints the flag's help inline in both
-// emacs and vi modes, Alt-h too in emacs — and that in vi ESC h, typed in
-// one write, is NOT help: ESC leaves insert mode there, and vi users type
-// ESC h to move left. That is exactly why a pty is mandatory. TMUX is unset so the
-// binding takes the inline-print branch we can scrape. Prints
-// "MODE: PASS|FAIL" per mode; "SKIP: <reason>" + exit 0 if no usable pty.
+// emacs and vi modes (in vi in command mode as well as insert mode), and
+// Ctrl-X ? lists the keys — and that ESC h, typed in one write, is NOT
+// help in either mode: the Alt keys were retired 2026-12-15, and in vi
+// ESC h is leaving insert mode and moving left. That is exactly why a pty
+// is mandatory. TMUX is unset so the binding takes the inline-print
+// branch we can scrape. Prints "MODE: PASS|FAIL" per mode; "SKIP:
+// <reason>" + exit 0 if no usable pty.
 const helpPtyDriver = `
 import os, pty, time, select, re, sys
 binDir = sys.argv[1]
@@ -49,30 +51,27 @@ def run(vi):
         time.sleep(0.9)
         out = drain().decode(errors="replace")
         return re.sub(r'\x1b\[[0-9;?]*[A-Za-z]|\x1b[A-Za-z]', '', out)
-    # Ctrl-X h is help in every keymap.
-    # emacs: Alt-h (ESC h) too. vi: ESC h is ESC (leave insert mode)
-    # then h (cursor left), however fast it is typed — an ESC-prefixed
-    # binding in a vi keymap stole it (Ross, 2026-11-03, set -o vi).
-    ok = True
-    if vi:
-        ok = "Sum field values" not in fire(b"\x1bh")
-    else:
-        got = fire(b"\x1bh")
-        ok = "Sum field values" in got and "-sumh" not in got
-    # Ctrl-X, a pause a person leaves, then h: vi-insert binds Ctrl-X
-    # itself (self-insert), and an ambiguous prefix waits only
+    # ESC h is not help in either mode: no Alt key is bound any more, and
+    # a shell that sourced an older script (the stale vi-insert ESC h
+    # above) has it taken back. In vi it is leaving insert mode, then h.
+    got = fire(b"\x1bh")
+    ok = "Sum field values" not in got
+    # Ctrl-X, a pause a person leaves, then the key: vi-insert binds
+    # Ctrl-X itself (self-insert), and an ambiguous prefix waits only
     # keyseq-timeout before inserting ^X (Ross, 2026-11-03: "you havent
     # set the ^X combinations in vi-insert mode").
-    def ctrl_x_h():
+    def ctrl_x(k, want, leak):
         os.write(fd, b"\x18"); time.sleep(0.3)
-        got = fire(b"h")
-        return "Sum field values" in got and "-sumh" not in got
+        got = fire(k)
+        return want in got and leak not in got
+    def both():
+        return ctrl_x(b"h", "Sum field values", "-sumh") and ctrl_x(b"?", "ssql key bindings", "-sum?")
     # vi: ESC h left insert mode, so this is vi-command; then back into
     # insert mode with a, where Ctrl-X is the ambiguous one.
-    ok = ok and ctrl_x_h()
+    ok = ok and both()
     if vi:
         os.write(fd, b"a"); time.sleep(0.3); drain()
-        ok = ok and ctrl_x_h()
+        ok = ok and both()
     os.write(fd, b"\x03\n"); time.sleep(0.2); os.close(fd)
     return ok
 
@@ -86,9 +85,9 @@ print("vi:", "PASS" if ok_v else "FAIL")
 sys.exit(0 if (ok_e and ok_v) else 1)
 `
 
-// TestHelpKeybindingPTY exercises the help-at-cursor keybinding through a
-// real pseudo-terminal in both emacs and vi modes under a low keyseq-timeout
-// — the conditions an ESC-prefixed single key (Alt-h) must survive.
+// TestHelpKeybindingPTY exercises the help-at-cursor and key-list bindings
+// through a real pseudo-terminal in both emacs and vi modes under a low
+// keyseq-timeout — the conditions a Ctrl-X key must survive.
 func TestHelpKeybindingPTY(t *testing.T) {
 	t.Parallel()
 	py, err := exec.LookPath("python3")

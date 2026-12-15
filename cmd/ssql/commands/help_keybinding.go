@@ -6,29 +6,27 @@ package commands
 //	eval "$(ssql -help-keybinding)"        # add to ~/.bashrc
 //
 // then, with the cursor on (or inside the arguments of) any ssql command,
-// press Alt-h to see contextual help for the flag / command under the
+// press Ctrl-X h to see contextual help for the flag / command under the
 // cursor — what it does and what arguments it expects:
 //
-//	ssql from data.csv | ssql group-by dept -sum salary<Alt-h>
+//	ssql from data.csv | ssql group-by dept -sum salary<Ctrl-X h>
 //	  → -sum, -s  FIELD RESULT
 //	      Sum field values across each group …
 //
-// The third member of the READLINE_LINE action family (Ctrl-O field
-// completion, Ctrl-T optimise, Alt-h help). A single key, not a chord, so
-// it's robust under a low keyseq-timeout (see the -field-keybinding
-// rationale). The help text comes from `ssql -help-at`, the autocli
+// A member of the READLINE_LINE action family (Ctrl-X f field
+// completion, Ctrl-X o optimise, Ctrl-X h help; see keybindings.go). The
+// help text comes from `ssql -help-at`, the autocli
 // help-at-cursor protocol flag — it reads no data, just the command tree.
 //
-// This emitter also binds Alt-H (Alt-Shift-h) to a cheat-sheet of the whole
-// ssql key-binding family, so users can rediscover the keys at the prompt.
-// (Alt-? would collide with readline's default possible-completions.)
+// This emitter also binds Ctrl-X ? to a cheat-sheet of the whole ssql
+// key-binding family, so users can rediscover the keys at the prompt.
 //
 // Display: inside tmux it pops a transient `display-popup` overlay (the
 // command line is untouched); otherwise it prints inline below the prompt
 // and readline redraws the line underneath.
 var HelpKeybindingScript = `# ssql help-at-cursor keybinding — install with:
 #   eval "$(ssql -help-keybinding)"
-# Then, with the cursor on an ssql command/flag, press Alt-h. Rebind below.
+# Then, with the cursor on an ssql command/flag, press Ctrl-X h. Rebind below.
 
 ` + ssqlPopupFunc + `
 _ssql_help_at() {
@@ -58,15 +56,15 @@ ${help:-<no output>}"
     _ssql_show_help "$help"
 }
 
-# Alt-H: cheat-sheet of the whole ssql key-binding family, for rediscovery.
+# Ctrl-X ?: cheat-sheet of the whole ssql key-binding family, for rediscovery.
 # The list below is generated from the KeyBindings table (commands/
 # keybindings.go) — keep it the source of truth, do not hand-edit here.
 _ssql_help_keys() {
     _ssql_show_help "` + KeyBindingsHelp() + `"
 }
 
-# Bind in every keymap (generated from the KeyBindings table: an Alt key
-# is emacs-only, vi gets Ctrl-X and a letter — ESC leaves insert mode there).
+# Bind in every keymap (generated from the KeyBindings table: Ctrl-X and a
+# key, the same in emacs and vi).
 ` + KeyBindLines("_ssql_help_at") + KeyBindLines("_ssql_help_keys")
 
 // ssqlPopupFunc is the shared bash `_ssql_show_help` function embedded by the

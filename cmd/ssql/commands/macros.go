@@ -19,7 +19,7 @@ import (
 // Expression macros (DFC152): a named expression with typed parameters,
 // defined once in a per-user file and called from a flag whose arguments
 // are field slots, so the name completes on Tab and every argument on
-// Ctrl-O:
+// Ctrl-X f:
 //
 //	# ~/.config/ssql/macros
 //	add3(x int, y int, z int) = x + y + z

@@ -5,22 +5,22 @@ package commands
 //
 //	eval "$(ssql -code-keybinding)"         # add to ~/.bashrc
 //
-// then, with an ssql pipeline on the line, press Alt-g to view the typed Go
+// then, with an ssql pipeline on the line, press Ctrl-X g to view the typed Go
 // it generates — without running it:
 //
-//	ssql from data.csv | ssql where -if age gt 25 | ssql to table<Alt-g>
+//	ssql from data.csv | ssql where -if age gt 25 | ssql to table<Ctrl-X g>
 //	  → (the generated `package main … ssql.ReadCSV… Where… ` Go, in a popup)
 //
-// The inspection sibling of Alt-r (run): Alt-g shows the *same* typed Go that
-// Alt-r would compile and run, so you can peek before firing — peek with
-// Alt-g, run with Alt-r. Unlike Alt-r it reads no data and does not compile:
+// The inspection sibling of Ctrl-X r (run): Ctrl-X g shows the *same* typed
+// Go that Ctrl-X r would compile and run, so you can peek before firing —
+// peek with Ctrl-X g, run with Ctrl-X r. Unlike Ctrl-X r it reads no data and does not compile:
 // it runs the line under SSQL_MODE=typed to emit the codegen fragment stream
 // and pipes that through `ssql generate go`, so it's near-instant even on
 // huge files. Display reuses the shared popup (tmux `display-popup`, or inline
 // when not in tmux); the generated program scrolls in the pager.
 var CodeKeybindingScript = `# ssql show-generated-code keybinding — install with:
 #   eval "$(ssql -code-keybinding)"
-# Then, with an ssql pipeline on the line, press Alt-g. Rebind below.
+# Then, with an ssql pipeline on the line, press Ctrl-X g. Rebind below.
 
 ` + ssqlPopupFunc + `
 _ssql_show_go() {
@@ -59,6 +59,6 @@ ${msg:-<no output — is this a complete ssql pipeline?>}"
     _ssql_show_help "$out"
 }
 
-# Bind in every keymap (generated from the KeyBindings table: an Alt key
-# is emacs-only, vi gets Ctrl-X and a letter — ESC leaves insert mode there).
+# Bind in every keymap (generated from the KeyBindings table: Ctrl-X and a
+# key, the same in emacs and vi).
 ` + KeyBindLines("_ssql_show_go")

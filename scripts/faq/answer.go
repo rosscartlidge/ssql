@@ -93,8 +93,9 @@ in the working directory; use them when the question needs data.
   pipeline only when it shows the point.
 - Shell setup is a line for ~/.bashrc, not a pipeline: give it alone in its
   block, as the docs write it, e.g. ` + "`eval \"$(ssql -shell-init)\"`" + ` (double
-  quotes), which turns on completion and every key binding (Ctrl-O completes
-  field names from the upstream pipeline).
+  quotes), which turns on completion and every key binding: Ctrl-X and a
+  key, e.g. Ctrl-X f completes field names from the upstream pipeline and
+  Ctrl-X ? lists the keys.
 `
 
 // newFAQ builds the system prompt: the tuned CLI prompt, the answer
@@ -193,8 +194,8 @@ func latestRelease(changelog string) (version, date, notes string, err error) {
 // userDocs are the sections an answer may cite: the user documentation,
 // not research DFCs or journals, where superseded plans read as current
 // (DFC169 §4). Nor the CHANGELOG: an old release's section reads as current
-// too (v4.47's Ctrl-X Ctrl-F, rebound to Ctrl-O since, was given as the key
-// on 2026-11-17), and the latest release's section is in the facts block.
+// too (v4.47's Ctrl-X Ctrl-F, rebound to Ctrl-O and then Ctrl-X f since, was
+// given as the key on 2026-11-17), and the latest release's section is in the facts block.
 var userDocs = regexp.MustCompile(`^(doc/[^/]+\.md|README\.md):(\d+)`)
 
 // retrieve runs docsearch and returns the top user-doc sections, each as
@@ -481,8 +482,8 @@ func keyBindings(box sandbox) (string, error) {
 var (
 	keyRow = regexp.MustCompile(`^\s{2}(Ctrl|Alt)-\S`)
 	// keyNamed is a key a reply names: Ctrl-O, Ctrl+O, Alt-g, Ctrl-X h,
-	// Ctrl-X Ctrl-E.
-	keyNamed = regexp.MustCompile(`\b(?:Ctrl|Alt)[-+][A-Za-z](?:\s+(?:Ctrl[-+][A-Za-z]|[A-Za-z])\b)?`)
+	// Ctrl-X ?, Ctrl-X Ctrl-E.
+	keyNamed = regexp.MustCompile(`\b(?:Ctrl|Alt)[-+][A-Za-z](?:\s+(?:Ctrl[-+][A-Za-z]\b|[A-Za-z]\b|\?))?`)
 	// terminalKeys are bash's and the terminal's own, fine to mention.
 	terminalKeys = map[string]bool{"CTRL-C": true, "CTRL-D": true, "CTRL-Z": true, "CTRL-R": true, "CTRL-L": true,
 		"CTRL-A": true, "CTRL-E": true, "CTRL-U": true, "CTRL-W": true, "CTRL-K": true}

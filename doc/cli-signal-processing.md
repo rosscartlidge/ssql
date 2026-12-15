@@ -10,7 +10,7 @@ the last section.
 It is step 2 of the [learning path](README.md#learning-path) — an optional
 branch after the [CLI Codelab](cli-codelab.md) for anyone whose data is a
 time series. It assumes that codelab: `from … | … | to table`, `where`,
-`group-by`, and the prompt's Tab / Ctrl-O / Alt-h are not re-explained.
+`group-by`, and the prompt's Tab / Ctrl-X f / Ctrl-X h are not re-explained.
 Every block *is* run by the codelab runner
 (`./codelab-run.sh signal` beside the data `ssql codelab` writes, or
 [`doc/codelab-data/codelab-run.sh`](codelab-data/codelab-run.sh) `doc/cli-signal-processing.md` in the

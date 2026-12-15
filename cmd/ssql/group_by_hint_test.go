@@ -14,7 +14,7 @@ import (
 // leaves "count" a grouping field; the dashless guess ("flags need the
 // dash") sent the FAQ's model the wrong way twice (DFC169 §11.3,
 // 2026-11-21). `count count` really is a forgotten dash. Both the run and
-// schema mode (what the FAQ and Ctrl-O check against) say it.
+// schema mode (what the FAQ and Ctrl-X f check against) say it.
 func TestGroupByUnknownFieldHints(t *testing.T) {
 	bin := buildSSQLForTypedTest(t)
 	data := filepath.Join(t.TempDir(), "orders.csv")

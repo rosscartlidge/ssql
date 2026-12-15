@@ -98,8 +98,9 @@ If you edit a file while experimenting and want the original back,
 
 **Turn on completion in your shell.** ssql is designed to be
 *discovered from the prompt*: Tab completes commands, flags and file
-names; Ctrl-O completes field names and field values from your data, at
-any point in a pipeline; Alt-h explains whatever is under your cursor.
+names; Ctrl-X f completes field names and field values from your data,
+at any point in a pipeline; Ctrl-X h explains whatever is under your
+cursor.
 A plain terminal is all you need: a long answer opens in your pager
 (`q` brings the line back) and a short one prints below the prompt.
 (Already a tmux user? The answers pop up over your line there —
@@ -132,16 +133,16 @@ echo 'command -v ssql >/dev/null && eval "$(ssql -shell-init)"' >> ~/.bashrc
 ```
 
 **Try it.** Type each line up to the marked key and press that key
-(`<TAB>` is the Tab key; `<Ctrl-O>` is holding Ctrl while pressing o;
-`<Alt-h>` is holding Alt while pressing h; none of these lines is
-finished with Enter):
+(`<TAB>` is the Tab key; `<Ctrl-X f>` is holding Ctrl while pressing x,
+then pressing f on its own, and `<Ctrl-X h>` the same with h; none of
+these lines is finished with Enter):
 
 ```
 ssql <TAB><TAB>                            # every command
 ssql from emp<TAB>                         # the FILE name
-ssql from employees.csv | ssql where -if <Ctrl-O>        # the file's FIELD NAMES
-ssql from employees.csv | ssql where -if dept eq <Ctrl-O>   # its VALUES
-ssql from employees.csv | ssql group-by dept -sum salary<Alt-h>   # what is this flag?
+ssql from employees.csv | ssql where -if <Ctrl-X f>        # the file's FIELD NAMES
+ssql from employees.csv | ssql where -if dept eq <Ctrl-X f>   # its VALUES
+ssql from employees.csv | ssql group-by dept -sum salary<Ctrl-X h>   # what is this flag?
 ```
 
 Why two Tabs on the first line? When more than one completion fits and
@@ -158,18 +159,15 @@ echo "bind 'set show-all-if-ambiguous on'" >> ~/.bashrc
 
 Why two keys? bash's Tab completion can only see the command you are
 typing, not the stages before the `|`, so it cannot know which file the
-fields come from. Ctrl-O reads the whole line. If you press Tab in a
-field or value slot anyway, bash inserts a `Use-Ctrl-O` reminder; press
-Ctrl-O and it is replaced with the real completions. (In the `ssql
+fields come from. Ctrl-X f reads the whole line. If you press Tab in a
+field or value slot anyway, bash inserts a `Use-Ctrl-X-f` reminder; press
+Ctrl-X f and it is replaced with the real completions. (In the `ssql
 serve` workspace, which you meet in section 4, Tab does everything,
 because that console owns the whole line.)
 
-If Alt-h does nothing, your terminal is keeping Alt for itself: press
-Ctrl-X and then h instead, or on macOS enable "Use Option as Meta key"
-in the terminal's keyboard settings. In vi mode (`set -o vi`) the Alt
-keys are not bound at all, because Esc leaves insert mode there: use
-Ctrl-X h, and Ctrl-X and the letter for the other Alt keys below. Alt-H
-(Ctrl-X H) lists every key ssql binds.
+Every ssql key is Ctrl-X and then a letter, the same in emacs and vi
+mode (`set -o vi`), with no hurry over the second key. Ctrl-X ? lists
+them all.
 
 A pipeline grows long. Bash's editor key, Ctrl-X Ctrl-E (`v` in vi
 command mode), opens the line in your editor, and with ssql's bindings
@@ -349,7 +347,7 @@ So: `-if … -if …` within a clause is AND, `+` between clauses is OR,
 the lot. The same clause grammar (including `-not`) drives `update -if …
 -set …`, where each clause is one "if these hold, set that" rule. When a
 condition needs arithmetic or functions the flag form cannot say,
-`-if-expr` takes a full expression. While you type one, Alt-h inside
+`-if-expr` takes a full expression. While you type one, Ctrl-X h inside
 the quotes shows the function reference; on a function name, or inside
 its parentheses, it shows just that function (`ssql functions bucket`
 prints the same entry at the prompt):
@@ -385,7 +383,7 @@ ssql from employees.csv | ssql where -if-expr 'salary / n > 12000' -param-field 
 An expression you keep retyping can be a **macro**: a named body with
 typed parameters in `~/.config/ssql/macros` (here a file in the data
 directory, named by `SSQL_MACROS`). A call gives the macro and one field
-per parameter; the name completes on Tab and each argument on Ctrl-O,
+per parameter; the name completes on Tab and each argument on Ctrl-X f,
 and the pipeline runs as the expanded expression in every mode:
 
 ```bash
@@ -1249,16 +1247,16 @@ ssql generate ssql -explain -pipeline 'ssql from employees.csv | ssql where -if 
 (The rewrite carries the pipeline's zone as `-tz NAME` on the `from`
 stage, like every generated form; `-as-written` leaves off a zone you
 did not type, which is what a preview that compares with your text
-wants.) In the workspace this is the **optimise** button; at the prompt, Alt-g
-shows the typed Go for the line you're editing and Alt-r compiles and
+wants.) In the workspace this is the **optimise** button; at the prompt, Ctrl-X g
+shows the typed Go for the line you're editing and Ctrl-X r compiles and
 runs it. Both act on the `ssql` stages only: a `| less` or `> out.txt`
 after them, or a `cat file |` before, stays part of your shell line and
 receives the compiled program's output exactly as it would the
 interpreted one:
 
 ```
-ssql from employees.csv | ssql where -if age gt 30 | ssql to table  <Alt-g>
-ssql from employees.csv | ssql where -if age gt 30 | ssql to table  <Alt-r>
+ssql from employees.csv | ssql where -if age gt 30 | ssql to table  <Ctrl-X g>
+ssql from employees.csv | ssql where -if age gt 30 | ssql to table  <Ctrl-X r>
 #   [ssql: compiled in 1.4s, ran in 8ms]
 ```
 

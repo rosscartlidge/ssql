@@ -11,7 +11,7 @@ import (
 )
 
 // TestFunctionEntry: one function's block can be lifted out of the
-// detailed reference — what `ssql functions NAME` prints and what Alt-h
+// detailed reference — what `ssql functions NAME` prints and what Ctrl-X h
 // shows when the cursor is on that name in an expression.
 func TestFunctionEntry(t *testing.T) {
 	entry, ok := FunctionEntry("bucket")

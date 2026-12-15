@@ -52,7 +52,7 @@ against the current release, so what you read is what happens.
 - **A pipeline is the mental model.** It reads in the order it runs, each
   stage sees only what the one before produced, and any prefix can be
   cut and looked at (`| ssql to table`). Tab completes commands, flags,
-  field names and values with knowledge of the whole line; `Alt-h`
+  field names and values with knowledge of the whole line; `Ctrl-X h`
   explains the word under the cursor.
 - **The same pipeline is a compiled program.** `ssql generate go -run
   -pipeline 'ssql from … | ssql group-by … | ssql to csv'` builds and

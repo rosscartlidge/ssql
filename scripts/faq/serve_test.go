@@ -501,7 +501,7 @@ func TestParseVisitor(t *testing.T) {
 func TestAskShellSetup(t *testing.T) {
 	s, _ := testServer(t,
 		"Yes:\n```bash\neval '$(ssql -field-keybinding)'      # add this to your ~/.bashrc\n```",
-		"Yes:\n```bash\neval \"$(ssql -shell-init)\"   # add this to your ~/.bashrc\n```\nThen Ctrl-O completes field names.")
+		"Yes:\n```bash\neval \"$(ssql -shell-init)\"   # add this to your ~/.bashrc\n```\nThen Ctrl-X f completes field names.")
 	w, resp := post(t, s.handler(), askRequest{Question: "In bash, is there a way of getting pipeline aware field completion"})
 	if w.Code != 200 || resp.Status != "verified" || resp.RanOn != "setup" || resp.Playground != "" {
 		t.Fatalf("%d %+v", w.Code, resp)
@@ -567,31 +567,36 @@ func TestSetupLines(t *testing.T) {
 
 // A reply naming a key ssql does not bind goes back with the real list:
 // gemma gave v4.47's Ctrl-X Ctrl-F, from an old CHANGELOG section, as the
-// completion key (2026-11-17); it has been Ctrl-O since.
+// completion key (2026-11-17); it was Ctrl-O, and since 2026-12-15 it is
+// Ctrl-X f, so an answer giving Ctrl-O or an Alt key goes back too.
 func TestAskKeysChecked(t *testing.T) {
 	s, _ := testServer(t,
 		"```bash\neval \"$(ssql -field-keybinding)\"\n```\nThen press **Ctrl-X Ctrl-F** at a field.",
-		"```bash\neval \"$(ssql -field-keybinding)\"\n```\nThen press **Ctrl-O** at a field; Ctrl-C cancels.")
+		"```bash\neval \"$(ssql -field-keybinding)\"\n```\nThen press **Ctrl-X f** at a field; Ctrl-C cancels.")
 	keys, err := keyBindings(s.f.box)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.f.keys = keys
 	w, resp := post(t, s.handler(), askRequest{Question: "completion?"})
-	if w.Code != 200 || resp.Status != "verified" || !strings.Contains(resp.Reply, "Ctrl-O") {
+	if w.Code != 200 || resp.Status != "verified" || !strings.Contains(resp.Reply, "Ctrl-X f") {
 		t.Fatalf("%d %+v", w.Code, resp)
 	}
-	if fb := lastCall[len(lastCall)-1].Content; !strings.Contains(fb, "Ctrl-X Ctrl-F") || !strings.Contains(fb, "Ctrl-O") {
+	if fb := lastCall[len(lastCall)-1].Content; !strings.Contains(fb, "Ctrl-X Ctrl-F") || !strings.Contains(fb, "Ctrl-X f") {
 		t.Errorf("the correction must name the wrong key and list the real ones: %s", fb)
 	}
 	f := &faq{keys: keys}
 	for reply, want := range map[string]string{
-		"press Ctrl-O, or Alt-g (vi: Ctrl-X g), or Ctrl-X Ctrl-E": "",
-		"press Ctrl+O to complete":                                "",
-		"Ctrl-O completes; Ctrl-c stops it":                       "",
-		"press Ctrl-X Ctrl-F":                                     "Ctrl-X Ctrl-F",
-		"press Alt-q, then Alt-q again":                           "Alt-q",
-		"no keys at all":                                          "",
+		"press Ctrl-X f, or Ctrl-X g, or Ctrl-X Ctrl-E": "",
+		"press Ctrl+X f to complete":                    "",
+		"Ctrl-X ? lists them; Ctrl-c stops it":          "",
+		"press Ctrl-X o to optimise":                    "",
+		"press Ctrl-O to complete":                      "Ctrl-O",
+		"Ctrl-T optimises":                              "Ctrl-T",
+		"press Alt-h for help":                          "Alt-h",
+		"press Ctrl-X Ctrl-F":                           "Ctrl-X Ctrl-F",
+		"press Alt-q, then Alt-q again":                 "Alt-q",
+		"no keys at all":                                "",
 	} {
 		got := strings.TrimPrefix(f.checkKeys(reply), keysProblem)
 		if got != want {

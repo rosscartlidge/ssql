@@ -78,14 +78,14 @@ func TestFieldCompletionSources(t *testing.T) {
 		return strings.Fields(string(out))
 	}
 
-	// Parquet field names from the footer (was: Use-Ctrl-O hint).
+	// Parquet field names from the footer (was: Use-Ctrl-X-f hint).
 	got := complete("5", "from", "parquet", pq, "-columns", "")
 	for _, want := range []string{"dept", "salary"} {
 		if !contains(got, want) {
 			t.Errorf("parquet -columns completion missing %q; got %v", want, got)
 		}
 	}
-	if contains(got, "Use-Ctrl-O") {
+	if contains(got, "Use-Ctrl-X-f") {
 		t.Errorf("parquet -columns completion degraded to hint: %v", got)
 	}
 
@@ -96,7 +96,7 @@ func TestFieldCompletionSources(t *testing.T) {
 	}
 
 	// Parquet VALUE sampling via the per-invocation cache-file param
-	// (the Ctrl-O value phase's exact call shape).
+	// (the Ctrl-X f value phase's exact call shape).
 	cmd := exec.Command(bin, "-complete", "5", "where", "-if", "dept", "eq", "")
 	cmd.Env = append(os.Environ(), "AUTOCLI_CACHE_FILE="+pq)
 	out, err := cmd.CombinedOutput()

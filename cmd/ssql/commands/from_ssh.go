@@ -167,7 +167,7 @@ func parseSSHConfigHosts() []string {
 // field-NAME cache. That cross-pipe name cache was removed (it went stale the
 // moment the pipeline renamed/aggregated/joined and then completed the wrong
 // names) — so the remote round-trip is gone too. Field names downstream now
-// come from the pipeline-aware path, e.g. ssql's Ctrl-O binding.
+// come from the pipeline-aware path, e.g. ssql's Ctrl-X f binding.
 func completeSSHPath(ctx cf.CompletionContext) ([]string, error) {
 	if ctx.Partial == "" {
 		return []string{"<remote-path>"}, nil

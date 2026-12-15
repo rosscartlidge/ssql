@@ -73,8 +73,8 @@ func TestOptimiseKeybindingEmitted(t *testing.T) {
 		t.Fatalf("-optimise-keybinding: %v", err)
 	}
 	for _, want := range []string{"_ssql_optimise_pipeline", "READLINE_LINE", "generate ssql", "SSQL_MODE=record",
-		`bind -m emacs -x '"\C-t": _ssql_optimise_pipeline'`,
-		`bind -m vi-insert -x '"\C-t": _ssql_optimise_pipeline'`} {
+		`bind -m emacs -x '"\C-xo": _ssql_optimise_pipeline'`,
+		`bind -m vi-insert -x '"\C-xo": _ssql_optimise_pipeline'`} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("optimise keybinding script missing %q", want)
 		}

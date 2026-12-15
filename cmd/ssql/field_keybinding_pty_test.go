@@ -44,7 +44,7 @@ def run(vi):
         send("set -o vi\n"); drain()
     send("ssql from csv %s | ssql group-by na" % csv)
     time.sleep(0.5)                                       # human-paced gap before the key
-    os.write(fd, b"\x0f")                                 # Ctrl-O
+    os.write(fd, b"\x18"); time.sleep(0.3); os.write(fd, b"f")  # Ctrl-X, a pause, f
     time.sleep(0.9)
     after = drain().decode(errors="replace")
     os.write(fd, b"\x03\n"); time.sleep(0.2); os.close(fd)
@@ -53,11 +53,11 @@ def run(vi):
     segs = [re.sub(r'\x1b\[[0-9;?]*[A-Za-z]|\x1b[A-Za-z]', '', s) for s in after.split("\r")]
     cand = [s for s in segs if "group-by na" in s]
     line = cand[-1] if cand else ""
-    # PASS = the partial 'na' completed to 'name' and no literal ^O leaked in.
-    return ("name " in line) and ("^O" not in line) and ("\x0f" not in line)
+    # PASS = the partial 'na' completed to 'name' and no literal ^X leaked in.
+    return ("name " in line) and ("^X" not in line) and ("\x18" not in line)
 
 def run_value(vi, mid="", field="dept", want="x"):
-    # VALUE slot: Ctrl-O completes the actual data value ("x") from the
+    # VALUE slot: Ctrl-X f completes the actual data value ("x") from the
     # pipeline's source file — the value phase of the same binding. With
     # mid, an upstream stage that MAKES the field: its values exist in no
     # file and come from running the upstream (2026-11-02).
@@ -81,19 +81,19 @@ def run_value(vi, mid="", field="dept", want="x"):
         send("set -o vi\n"); drain()
     send("ssql from csv %s %s| ssql where -if %s eq " % (csv, mid, field))
     time.sleep(0.5)
-    os.write(fd, b"\x0f")                                 # Ctrl-O
+    os.write(fd, b"\x18"); time.sleep(0.3); os.write(fd, b"f")  # Ctrl-X, a pause, f
     time.sleep(0.9)
     after = drain().decode(errors="replace")
     os.write(fd, b"\x03\n"); time.sleep(0.2); os.close(fd)
     segs = [re.sub(r'\x1b\[[0-9;?]*[A-Za-z]|\x1b[A-Za-z]', '', s) for s in after.split("\r")]
     cand = [s for s in segs if "-if %s eq" % field in s]
     line = cand[-1] if cand else ""
-    return ("eq %s " % want in line) and ("^O" not in line) and ("\x0f" not in line)
+    return ("eq %s " % want in line) and ("^X" not in line) and ("\x18" not in line)
 
 def run_macro():
     # A macro argument (DFC152): the third value of -set-macro is past the
     # flag's fixed arity — autocli's repeating Arg — and still a field slot,
-    # so Ctrl-O completes "sa" to "salary" there.
+    # so Ctrl-X f completes "sa" to "salary" there.
     pid, fd = pty.fork()
     if pid == 0:
         os.environ.pop("TMUX", None)
@@ -112,14 +112,14 @@ def run_macro():
     send('eval "$(ssql -field-keybinding)"\n'); drain()
     send("ssql from csv %s | ssql update -set-macro s3 add3 name dept sa" % csv)
     time.sleep(0.5)
-    os.write(fd, b"\x0f")                                 # Ctrl-O
+    os.write(fd, b"\x18"); time.sleep(0.3); os.write(fd, b"f")  # Ctrl-X, a pause, f
     time.sleep(0.9)
     after = drain().decode(errors="replace")
     os.write(fd, b"\x03\n"); time.sleep(0.2); os.close(fd)
     segs = [re.sub(r'\x1b\[[0-9;?]*[A-Za-z]|\x1b[A-Za-z]', '', s) for s in after.split("\r")]
     cand = [s for s in segs if "add3 name dept sa" in s]
     line = cand[-1] if cand else ""
-    return ("salary " in line) and ("^O" not in line) and ("\x0f" not in line)
+    return ("salary " in line) and ("^X" not in line) and ("\x18" not in line)
 
 try:
     ok_e = run(False)

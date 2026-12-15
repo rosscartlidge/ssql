@@ -13,7 +13,7 @@ import (
 // from csv failed on a "bare \" in non-quoted-field" that named nothing,
 // and from tsv read the JSON as rows of mangled cells and exited 0. Both
 // now refuse it and say to leave the stage out, in exec and in schema mode
-// (which the FAQ's pre-check and Ctrl-O run); real CSV and TSV on stdin
+// (which the FAQ's pre-check and Ctrl-X f run); real CSV and TSV on stdin
 // still read.
 func TestFromDelimitedRefusesSSQLStream(t *testing.T) {
 	bin := corpusBin(t)

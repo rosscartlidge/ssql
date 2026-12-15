@@ -476,7 +476,7 @@ const NestedPathDepth = 3
 // object's own key order, typed from their values (a nested value is
 // `json`), and walks into nested objects to NestedPathDepth so
 // addr.geo.lat is offered as well as addr.geo. Lists are not walked (an
-// index is typed by hand). Schema mode emits them so Ctrl-O completes
+// index is typed by hand). Schema mode emits them so Ctrl-X f completes
 // addr.city after `from events.jsonl |` (DFC144 Level 2).
 func NestedPaths(field string, js ssql.JSONString) []NestedPath {
 	return nestedPaths(field, js, NestedPathDepth)

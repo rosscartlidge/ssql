@@ -16,7 +16,7 @@ import (
 // it too, and schema mode must not refuse what exec accepts. Until
 // 2026-11-15 every command answering schema mode before its own field
 // check let `group-by department` through silently: the DFC169 FAQ's
-// pre-flight, Ctrl-O and `run`'s check all trusted that answer.
+// pre-flight, Ctrl-X f and `run`'s check all trusted that answer.
 func TestSchemaModeRejectsUnknownFields(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs every field-taking flag twice")

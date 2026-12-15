@@ -3143,7 +3143,7 @@ const exploreHTMLTemplate = `<!DOCTYPE html>
             <button id="serverFileLoad" style="padding:4px 12px; white-space:nowrap;">Load into workspace</button>
             <span style="max-width:30%;">Loaded files can be used by name in the local pipeline</span>
         </div>
-        <textarea id="pipeline" rows="3" spellcheck="false" placeholder="ssql from data.jsonl | …  (suggestions as you type; Tab accepts; Enter runs; Shift+Enter = newline; Alt-h = help)" style="width:100%; resize:vertical; font-family:inherit; font-size:13px; padding:8px; box-sizing:border-box; background:var(--bg-color); color:var(--text-color); border:1px solid var(--border-color); border-radius:4px;"></textarea>
+        <textarea id="pipeline" rows="3" spellcheck="false" placeholder="ssql from data.jsonl | …  (suggestions as you type; Tab accepts; Enter runs; Shift+Enter = newline; Ctrl-X h = help)" style="width:100%; resize:vertical; font-family:inherit; font-size:13px; padding:8px; box-sizing:border-box; background:var(--bg-color); color:var(--text-color); border:1px solid var(--border-color); border-radius:4px;"></textarea>
         <div id="completions" style="position:absolute; display:none; background:var(--panel-bg); border:1px solid #6c9bd1; border-radius:6px; max-height:200px; overflow-y:auto; z-index:1000; font-size:13px; min-width:160px; box-shadow:0 4px 12px rgba(0,0,0,0.3);"></div>
         <div style="margin-top:6px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <button id="barRun" title="This part runs in the browser's embedded engine over data.jsonl; results fill the grid" style="padding:4px 14px;">Run local pipeline</button>
@@ -3759,7 +3759,7 @@ const exploreHTMLTemplate = `<!DOCTYPE html>
             const res = await r.json();
             return { stdout: res.stdout || '', stderr: res.stderr || '', exitCode: res.code || 0 };
         };
-        // Pipeline-aware field names for the head (the CLI's Ctrl-O):
+        // Pipeline-aware field names for the head (the CLI's Ctrl-X f):
         // -complete-source picks the upstream at the cursor, then the
         // SERVER runs it under SSQL_MODE=schema via /api/schema-fields.
         const srvSchemaCache = new Map();

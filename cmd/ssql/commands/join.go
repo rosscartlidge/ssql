@@ -45,7 +45,7 @@ func RegisterJoin(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 		FieldsFromFlag("").
 		Done().
 		Arg("right-field").
-		// Ctrl-O (and the browser's Tab) resolve this from the join's
+		// Ctrl-X f (and the browser's Tab) resolve this from the join's
 		// right source since the direct-file/procsub CompleteSource fix
 		// — hint the actionable key, not a dead placeholder.
 		Completer(rightFieldCompleter{}).

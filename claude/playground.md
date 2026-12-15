@@ -74,7 +74,7 @@ WASM rebuild only needed when Go code changes.
 
 ## Help at Cursor (and the cursor-context protocol)
 
-The "? Help" button (and Alt-h inside the textarea) is the CLI's Alt-h
+The "? Help" button (and Ctrl-X h inside the textarea) is the CLI's Ctrl-X h
 keybinding in the browser: JS takes the textarea up to the caret, calls the
 WASM binary with `-cursor-stage` (paren-aware stage extraction), does the
 COMP_WORDS-style index math (ported from `help_keybinding.go`'s bash), and
@@ -82,7 +82,7 @@ calls `-help-at`. The protocol lives in
 `commands.HandleCursorProtocol` (`cmd/ssql/commands/cursor_protocol.go`) —
 ONE implementation shared by `cmd/ssql/main.go` and the playground's
 `execCommand`, so CLI and playground can't drift. The same protocol is the
-route for future Tab completion (`-complete`) and Ctrl-O (`-complete-source`).
+route for future Tab completion (`-complete`) and Ctrl-X f (`-complete-source`).
 
 ## Shared UI Layer: ssql-ui.js
 
@@ -147,7 +147,7 @@ make playground && scripts/playground-test.sh
 
 `cmd/ssql-playground/test-harness.html` iframes the REAL playground page and
 drives it: sets textarea value + caret, calls `helpAtCursor()`, dispatches an
-Alt-h KeyboardEvent, and loads a `#p=` share link — asserting on the output
+Ctrl-X h KeyboardEvent, and loads a `#p=` share link — asserting on the output
 div. Run it before pushing playground/WASM changes; the deploy workflow does
 NOT run it.
 

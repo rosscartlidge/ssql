@@ -38,7 +38,7 @@ var errCompletionBuiltin = fmt.Errorf("autocli built-in handles this source")
 
 // completionFieldSource answers field names for parquet files and
 // http(s) URLs by exec'ing `SSQL_MODE=schema ssql from SOURCE` and
-// parsing the `_schema` header — the same protocol Ctrl-O and serve
+// parsing the `_schema` header — the same protocol Ctrl-X f and serve
 // use, so every format `from` can route (including future ones) works
 // here with zero grammar duplication. (.arrow is left to the hint:
 // `from arrow` has no schema mode yet — see TODO.)

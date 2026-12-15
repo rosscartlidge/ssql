@@ -204,7 +204,7 @@ func TestServeHTTPEndpoints(t *testing.T) {
 		}
 	})
 
-	// -value-sample runs the upstream pipeline (the terminal's Ctrl-O);
+	// -value-sample runs the upstream pipeline (the terminal's Ctrl-X f);
 	// the cursor endpoint stays read-only, so it is not a verb here.
 	t.Run("cursor-rejects-value-sample", func(t *testing.T) {
 		resp, _ := postJSON(t, base+"/api/cursor",

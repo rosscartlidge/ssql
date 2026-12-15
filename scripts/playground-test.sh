@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Headless end-to-end test of the WASM playground (help-at-cursor button,
-# Alt-h keydown, share links) via cmd/ssql-playground/test-harness.html.
+# Ctrl-X keys, share links) via cmd/ssql-playground/test-harness.html.
 #
 #   make playground && scripts/playground-test.sh
 #

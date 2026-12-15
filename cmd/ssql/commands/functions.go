@@ -15,7 +15,7 @@ func RegisterFunctions(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 		Example("ssql functions", "List all function categories").
 		Example("ssql functions -category string", "Show string functions in detail").
 		Example("ssql functions -examples", "Show common expression patterns").
-		Example("ssql functions bucket", "Show one function's entry — what Alt-h shows when the cursor is on that name in an expression").
+		Example("ssql functions bucket", "Show one function's entry — what Ctrl-X h shows when the cursor is on that name in an expression").
 
 		Flag("NAME").
 			String().
@@ -75,7 +75,7 @@ func RegisterFunctions(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 }
 
 // FunctionsReference is the concise expression-function reference printed by
-// `ssql functions` (no args) and appended to the Alt-h help popup when the
+// `ssql functions` (no args) and appended to the Ctrl-X h help popup when the
 // cursor is on an expression argument (see the -help-at intercept in main.go),
 // so the function list is at hand exactly when you're authoring an expression.
 // Single source of truth — keep in sync with doc/EXPRESSIONS.md.
@@ -149,7 +149,7 @@ func printAllCategories(ctx *cf.Context) error {
 // functionCategories is the catalog's categories in order: the -category
 // names, their writers, and the order the full catalog is printed in —
 // one table, where four lists drifted (a new category's entries were
-// missing from the catalog Alt-h and the drift test read).
+// missing from the catalog Ctrl-X h and the drift test read).
 var functionCategories = []struct {
 	name  string
 	write func(io.Writer)
@@ -774,7 +774,7 @@ func functionCatalog() string {
 
 // FunctionEntry returns one function's block from the detailed reference —
 // the `  name(args)   description` line and the indented Example/Usage
-// lines under it — so Alt-h can show the precise help for the function
+// lines under it — so Ctrl-X h can show the precise help for the function
 // under the cursor and `ssql functions NAME` can print it. Entries are
 // the lines that start a two-space-indented `name(`; the block ends at
 // the next blank line.
