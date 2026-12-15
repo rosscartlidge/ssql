@@ -276,8 +276,13 @@ func corpusData(t *testing.T) string {
 			// DFC155 E: money, shuffled, with values a float sum gets wrong
 			// and ones a declared scale must round; a decimal key beside
 			// an integer key.
-			"money.csv":          "k,amt\nb,0.20\na,0.10\nb,12.345\na,0.30\nb,0.10\na,-5.005\nb,0.125\na,0.20\n",
-			"fractions.csv":      "k,amt\nb,-2.75\nd,0.50\na,2.75\nc,-0.49\n",
+			"money.csv":     "k,amt\nb,0.20\na,0.10\nb,12.345\na,0.30\nb,0.10\na,-5.005\nb,0.125\na,0.20\n",
+			"fractions.csv": "k,amt\nb,-2.75\nd,0.50\na,2.75\nc,-0.49\n",
+			// Floats whose shortest spelling is a tie at the scale but whose
+			// binary value is not (9.995 is 9.99499…), and floats the engines
+			// spell with an exponent (-3.3e21, 1.5e-6): a float becomes a decimal
+			// by its shortest text in every lane (found 2026-12-15).
+			"float_ties.csv":     "k,v\nd,2.675\nb,9.995\nf,-3.3e21\na,-9.995\ng,1.5e-6\nc,-0.005\ne,1.2345678901234567e16\n",
 			"matrix.csv":         matrixCSV, // DFC163 §2.1: a column per declarable type
 			"matrix_empties.csv": matrixEmptiesCSV,
 			"empty_time.csv":     "k,v\n2,2026-01-02\n1,\n3,2026-01-01\n",

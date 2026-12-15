@@ -836,6 +836,55 @@ func sqlDecimalType(scale int) string {
 	return fmt.Sprintf("DECIMAL(38,%d)", scale)
 }
 
+// sqlToDecimal converts e to the fixed-point type of the scale the way
+// ssql does (DFC155 E): an integer, a decimal or text exactly, a float by
+// its SHORTEST decimal spelling rounded half away from zero, so 9.995 is
+// 10.00 and 1e23 is 1e23. No engine's DOUBLE → DECIMAL cast does that:
+// DuckDB and DataFusion round the binary value (9.99499… → 9.99) and
+// multiply in floating point past 2^53 (1.2345678901234567e16 gave
+// …567.68), Postgres keeps 15 significant digits (…4600). Each engine's
+// float-to-text is the shortest spelling (Postgres's misses only a double
+// whose shortest spelling sits on its rounding interval's edge, as 1e23
+// does: 9.999999999999999e+22, which still round-trips), so a float, or a value of
+// unknown kind, goes through its text; exact says the kind is known to be
+// an integer, a decimal or a string, and casts directly. castFn is CAST
+// or the dialect's TRY_CAST (found 2026-12-15, writing the formatting
+// section of EXPRESSIONS.md).
+func sqlToDecimal(castFn, e string, exact bool, scale int) string {
+	typ := sqlDecimalType(scale)
+	if exact {
+		return castFn + "(" + e + " AS " + typ + ")"
+	}
+	text := "CAST(" + e + " AS " + sqlStringType() + ")"
+	if sqlDialectCur == dialectDataFusion {
+		text = sqlDataFusionPlainNumber(text)
+	}
+	return castFn + "(" + text + " AS " + typ + ")"
+}
+
+// sqlDataFusionPlainNumber rewrites a number's text without an exponent:
+// DataFusion spells a float from 1e16 up or under 1e-4 with one
+// (1.2345678901234568e16, 1.5e-6) and its text-to-decimal cast refuses
+// that. A positive exponent appends zeros to the mantissa's digits (the
+// shortest spelling has at most 17 significant digits, so the exponent
+// always covers its fraction); a negative one puts them after "0.".
+func sqlDataFusionPlainNumber(t string) string {
+	m := "split_part(" + t + ", 'e', 1)"
+	n := "CAST(split_part(" + t + ", 'e', 2) AS INT)"
+	frac := "length(split_part(" + m + " || '.', '.', 2))"
+	return "CASE WHEN strpos(" + t + ", 'e') = 0 THEN " + t +
+		" WHEN " + n + " > 0 THEN replace(" + m + ", '.', '') || repeat('0', " + n + " - " + frac + ")" +
+		" ELSE CASE WHEN left(" + m + ", 1) = '-' THEN '-' ELSE '' END || '0.' || repeat('0', -" + n + " - 1) || replace(replace(" + m + ", '-', ''), '.', '') END"
+}
+
+// sqlDecimalExactKind reports whether a column of the recorded kind
+// (sqlColumnKinds) converts to a decimal exactly: an integer, a decimal,
+// text, which the engines parse as written, or a bool (1 or 0, as exec's
+// cast makes it; its text would not parse).
+func sqlDecimalExactKind(kind string) bool {
+	return kind == "int" || kind == "int128" || kind == "string" || kind == "bool" || strings.HasPrefix(kind, "decimal:")
+}
+
 // sqlAggAvg is AVG as a float in every dialect: DuckDB's AVG is a DOUBLE
 // already; Postgres (and DataFusion over a decimal) return an exact
 // NUMERIC, where ssql, the typed lane and DuckDB all average as a float

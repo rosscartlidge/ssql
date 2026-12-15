@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `generate sql` and `generate rust`: a float cast to a decimal (`cast -type x decimal:S`, `decimal(x, S)`) now rounds the way exec and generated Go do, by the float's shortest spelling. DuckDB and DataFusion rounded the binary value (`9.995` became `9.99`, not `10.00`) and lost digits past 2^53 (`1.2345678901234567e16` became `12345678901234567.68`); Postgres kept 15 significant digits.
+
 ## [4.148.11] - 2026-12-14
 
 ### Changed

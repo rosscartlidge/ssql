@@ -298,6 +298,24 @@ func sqlIntOperand(node ast.Node) bool {
 	return false
 }
 
+// sqlDecimalExactOperand reports whether node converts to a decimal
+// exactly (sqlToDecimal): an integer or a string operand, or a column
+// whose recorded kind is an integer, a decimal or text. Anything else may
+// be a float and goes through its shortest text.
+func sqlDecimalExactOperand(node ast.Node) bool {
+	if sqlIntOperand(node) || sqlStringOperand(node) {
+		return true
+	}
+	if n, ok := node.(*ast.IdentifierNode); ok {
+		if _, isParam := sqlExprParams[n.Value]; isParam || sqlIdentResolver != nil {
+			return false
+		}
+		kind := sqlColumnKinds[n.Value]
+		return kind != "bool" && sqlDecimalExactKind(kind) // decimal() of a bool is an error in exec
+	}
+	return false
+}
+
 // sqlStringOperand reports whether node is known to be a string: a
 // literal, a column the sample saw as text, or a call that returns text.
 // expr-lang's + with a string on either side is concatenation (a string
@@ -473,7 +491,7 @@ func exprCallToSQL(name string, args []ast.Node) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return "CAST(" + arg + " AS " + sqlDecimalType(scale) + ")", nil
+		return sqlToDecimal("CAST", arg, sqlDecimalExactOperand(args[0]), scale), nil
 	}
 	if name == "int" && len(args) == 1 {
 		// int() of a decimal column truncates toward zero (ssql's rule; a

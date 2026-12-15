@@ -449,6 +449,9 @@ func (p ExprParam) sqlLiteral() string {
 		if kind, ok := sqlColumnKinds[p.Field]; ok && kind == p.Type.String() {
 			return col
 		}
+		if p.Type.IsDecimal() {
+			return sqlToDecimal("CAST", col, sqlDecimalExactKind(sqlColumnKinds[p.Field]), p.Type.Scale())
+		}
 		return "CAST(" + col + " AS " + mapTypeToSQL(p.Type.String()) + ")"
 	}
 	// ssql:domain fixed: a parameter's SQL literal; every other type is quoted text

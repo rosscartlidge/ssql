@@ -3191,6 +3191,32 @@ var equivCases = []EquivCase{
 		Golden:   []map[string]any{{"k": "a", "amt": json.Number("-5.01")}, {"k": "a", "amt": json.Number("0.1")}, {"k": "b", "amt": json.Number("0.1")}, {"k": "b", "amt": json.Number("0.13")}, {"k": "a", "amt": json.Number("0.2")}, {"k": "b", "amt": json.Number("0.2")}, {"k": "a", "amt": json.Number("0.3")}, {"k": "b", "amt": json.Number("12.35")}},
 	},
 	{
+		// A float becomes a decimal by its shortest spelling, rounded half
+		// away from zero: 9.995 → 10.00 although its binary value is
+		// 9.99499…. (Not 1e23: Postgres spells that double
+		// 9.999999999999999e+22 — it round-trips, but its shortest-digits
+		// search excludes the interval's edge, where 1e23 sits.)
+		// DuckDB's and DataFusion's own DOUBLE → DECIMAL casts round the
+		// binary value (DataFusion's by multiplying in floating point:
+		// 1.2345678901234567e16 gave …567.74); Postgres converts through
+		// the text, as ssql does, and is the Golden's independent check.
+		Name:     "cast_float_to_decimal_ties",
+		Pipeline: `{{.bin}} from csv {{.data}}/float_ties.csv | {{.bin}} cast -type v decimal:2 | {{.bin}} sort k`,
+		Ordered:  true,
+		Decimals: []string{"v"},
+		Golden:   []map[string]any{{"k": "a", "v": json.Number("-10")}, {"k": "b", "v": json.Number("10")}, {"k": "c", "v": json.Number("-0.01")}, {"k": "d", "v": json.Number("2.68")}, {"k": "e", "v": json.Number("12345678901234568")}, {"k": "f", "v": json.Number("-3300000000000000000000")}, {"k": "g", "v": json.Number("0")}},
+	},
+	{
+		// The same rule for decimal(x, scale) in an expression; 1.5e-6 is
+		// a tie at scale 6 (0.0000015 → 0.000002; the binary value rounds
+		// down).
+		Name:     "decimal_func_float_ties",
+		Pipeline: `{{.bin}} from csv {{.data}}/float_ties.csv | {{.bin}} update -set-expr d 'decimal(v, 6)' | {{.bin}} include k d | {{.bin}} sort k`,
+		Ordered:  true,
+		Decimals: []string{"d"},
+		Golden:   []map[string]any{{"k": "a", "d": json.Number("-9.995")}, {"k": "b", "d": json.Number("9.995")}, {"k": "c", "d": json.Number("-0.005")}, {"k": "d", "d": json.Number("2.675")}, {"k": "e", "d": json.Number("12345678901234568")}, {"k": "f", "d": json.Number("-3300000000000000000000")}, {"k": "g", "d": json.Number("0.000002")}},
+	},
+	{
 		// `*` adds the scales (2 + 3 → 5, exact); round(x, 2) brings cents back.
 		Name:     "decimal_mul_scale",
 		Pipeline: `{{.bin}} from csv {{.data}}/money.csv -type amt decimal:2 | {{.bin}} update -set-expr x 'amt * decimal("1.075")' -set-expr y 'round(amt * decimal("1.075"), 2)' | {{.bin}} sort amt k | {{.bin}} include k amt x y`,

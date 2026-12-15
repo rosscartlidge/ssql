@@ -258,12 +258,9 @@ ssql from sales.csv | ssql update -set-expr label '"$" + string(decimal(price, 2
   stays `1.5`. Use it when the value matters and the trailing zeros do
   not.
 - Rounding to the scale is half away from zero (`9.995` → `10.00`,
-  `-0.005` → `-0.01`). Declaring the type on `from` rounds the text as
-  written, the same in every lane. A `cast` or `decimal()` of a
-  column that is already a float rounds a number that only
-  approximates the text (no float is exactly 9.995). On such a tie the
-  DuckDB lane can land on the other side (`9.99`), so declare on `from`
-  when the digits must match.
+  `-0.005` → `-0.01`), the same in every lane. A float is rounded by
+  its shortest spelling, the digits it prints as, not by its binary
+  value: no float is exactly 9.995, but `9.995` becomes `10.00`.
 - A formatted string sorts as text: `sort -desc` puts `"9.00"` above
   `"10.50"`. Sort, `top` and `group-by` on the number, and build the
   string in the last stage before the sink.
