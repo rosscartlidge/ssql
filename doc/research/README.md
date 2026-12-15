@@ -183,6 +183,7 @@ Internal design docs, proposals, retrospectives, and research notes. These captu
 | DFC173 | 2026-11-29 | 2026-11-30 | [The FAQ on a Hosted Model: Gemma 4 through the Gemini API](./dfc173_faq_on_a_hosted_model.md) |
 | DFC174 | 2026-12-06 | 2026-12-06 | [The FAQ: Public Only, in a Container](./dfc174_faq_public_only_container.md) |
 | DFC175 | 2026-12-10 | 2026-12-10 | [ssql and Velox: What Each Is, and What ssql Could Take From It](./dfc175_velox_comparison.md) |
+| DFC176 | 2026-12-15 | 2026-12-15 | [zsh Support: Tab, the Ctrl-X Keys and the Help Pager in macOS's Default Shell](./dfc176_zsh_shell_integration.md) |
 
 <!-- DFC-INDEX-END -->
 
