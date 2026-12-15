@@ -75,7 +75,7 @@ code[class*="language-"], pre[class*="language-"] { background: none; font-famil
     <a href="https://github.com/rosscartlidge/ssql#why-this-and-not-a-database-jq-or-pandas" target="_blank" rel="noopener">Why ssql</a>
     <a href="https://github.com/rosscartlidge/ssql/blob/main/doc/performance.md" target="_blank" rel="noopener">Performance</a>
 </nav>
-<div class="subtitle">Suggestions appear <b style="color:#9ece6a;">as you type</b> — commands, flags, files, pipeline-aware field names and values (<b style="color:#9ece6a;">Tab</b> or click accepts, Esc dismisses) · <b style="color:#9ece6a;">? Help</b> (Alt-h) explains the command or flag at your cursor</div>
+<div class="subtitle">Suggestions appear <b style="color:#9ece6a;">as you type</b> — commands, flags, files, pipeline-aware field names and values (<b style="color:#9ece6a;">Tab</b> or click accepts, Esc dismisses) · <b style="color:#9ece6a;">? Help</b> (Ctrl-X h) explains the command or flag at your cursor · Ctrl-X ? lists the keys</div>
 <div id="status">Loading WASM module...</div>
 <div id="wsNote"></div>
 
@@ -97,7 +97,7 @@ code[class*="language-"], pre[class*="language-"] { background: none; font-famil
     <input type="file" id="fileUpload" accept=".csv,.tsv,.json,.jsonl" style="display:none" onchange="uploadFile(event)">
     <button onclick="document.getElementById('fileUpload').click()">Upload CSV</button>
     <button id="btnShare" onclick="sharePipeline()">Share 🔗</button>
-    <button id="btnHelpAt" onmousedown="event.preventDefault()" onclick="helpAtCursor()" disabled title="Help for the command or flag at the cursor (Alt-h)">? Help</button>
+    <button id="btnHelpAt" onmousedown="event.preventDefault()" onclick="helpAtCursor()" disabled title="Help for the command or flag at the cursor (Ctrl-X h)">? Help</button>
 </div>
 
 <div id="dataViewer" class="output-area" style="display:none;">
@@ -167,17 +167,18 @@ code[class*="language-"], pre[class*="language-"] { background: none; font-famil
     <span id="yourDatasets"></span>or upload your own
     <br><br>This playground runs a real ssql binary compiled to WebAssembly — <b>Tab</b> completes commands,
     flags, operators, files, and <i>pipeline-aware field names</i> (it runs your upstream stages in schema mode,
-    so after a group-by it offers the grouped and aggregate fields); <b>Alt-h</b> (or "? Help") explains whatever
-    the cursor is on. The shell piping is simulated in JavaScript. The real CLI adds more:
+    so after a group-by it offers the grouped and aggregate fields); <b>Ctrl-X h</b> (or "? Help") explains whatever
+    the cursor is on, Ctrl-X f completes a field name or value, Ctrl-X o optimises, and Ctrl-X ? lists the keys:
+    the same keys as the terminal. The shell piping is simulated in JavaScript. The real CLI adds more:
     Unix pipes, process substitution, SSH to remote hosts, and catalog queries across fleets.
     <br>Install: <code>go install github.com/rosscartlidge/ssql/v4/cmd/ssql@latest</code>
 </div>
 
 <!-- ?v= busts the browser cache per deploy: a stale fs-polyfill.js with a
      fresh playground.html made runs die silently (missing new helpers). -->
-<script src="fs-polyfill.js?v=2d430cec"></script>
-<script src="wasm_exec.js?v=2d430cec"></script>
-<script src="ssql-ui.js?v=2d430cec"></script>
+<script src="fs-polyfill.js?v=8cc632c6"></script>
+<script src="wasm_exec.js?v=8cc632c6"></script>
+<script src="ssql-ui.js?v=8cc632c6"></script>
 <script>
 // --- Sample datasets ---
 const SAMPLE_DATASETS = {};
@@ -634,7 +635,7 @@ async function prepareEngineKit() {
         return r.text();
     };
     try {
-        const r = await fetch('ssql-playground.wasm?v=2d430cec');
+        const r = await fetch('ssql-playground.wasm?v=8cc632c6');
         if (!r.ok) throw new Error('ssql-playground.wasm: HTTP ' + r.status);
         const gz = new Blob([await new Response(r.body.pipeThrough(new CompressionStream('gzip'))).arrayBuffer()]);
         const url = await new Promise((res, rej) => {
@@ -644,9 +645,9 @@ async function prepareEngineKit() {
             fr.readAsDataURL(gz);
         });
         const [wasmExec, fsPolyfill, ssqlUI] = await Promise.all([
-            text('wasm_exec.js?v=2d430cec'),
-            text('fs-polyfill.js?v=2d430cec'),
-            text('ssql-ui.js?v=2d430cec'),
+            text('wasm_exec.js?v=8cc632c6'),
+            text('fs-polyfill.js?v=8cc632c6'),
+            text('ssql-ui.js?v=8cc632c6'),
         ]);
         window.ssqlEngineKit = { wasmGzBase64: url.slice(url.indexOf(',') + 1), wasmExec, fsPolyfill, ssqlUI };
     } catch (e) {
@@ -656,7 +657,7 @@ async function prepareEngineKit() {
 
 async function initWasm() {
     const go = new Go();
-    const result = await WebAssembly.instantiateStreaming(fetch('ssql-playground.wasm?v=2d430cec'), go.importObject);
+    const result = await WebAssembly.instantiateStreaming(fetch('ssql-playground.wasm?v=8cc632c6'), go.importObject);
     go.run(result.instance);
 
     // Wait for ssqlReady
