@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.148.14] - 2026-12-16
+
 ### Fixed
 - **A paste straight after Ctrl-X ran the pasted lines.** A terminal wraps a paste in markers so bash inserts it as text, but while Ctrl-X waited for its second key the opening marker was taken as that key: `[200~` landed in the line and each pasted line ran as if typed. bash's own Ctrl-X prefix did this in emacs mode already; v4.148.13 made Ctrl-X a prefix in vi insert mode too, where a paste had been safe. `ssql -shell-init` now binds Ctrl-X followed by a paste to the paste itself, in emacs and vi mode, so the paste is inserted and the pending Ctrl-X is dropped.
 
