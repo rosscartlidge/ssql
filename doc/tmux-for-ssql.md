@@ -111,7 +111,7 @@ Ctrl-b x        close the current pane
   looks nicer.
 - **Ctrl-X h does nothing.** The shell has not loaded the bindings:
   `bind -X | grep _ssql` lists them; run `eval "$(ssql -shell-init)"`
-  (and check it is in `~/.bashrc`). Since v4.149 there are no Alt keys;
+  (and check it is in `~/.bashrc`). Since v4.148.13 there are no Alt keys;
   Alt-h was the old help key.
 - **Colours look off** after enabling the mouse. Add
   `set -g default-terminal "tmux-256color"` to `~/.tmux.conf`.

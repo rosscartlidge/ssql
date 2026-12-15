@@ -26,7 +26,7 @@ Then, while editing any `ssql … | ssql …` line:
 Every key is **Ctrl-X, then a letter** (or `?`), the same in emacs and vi
 mode (`set -o vi`), and you can take your time over the second key. There
 are no Alt keys: Alt sends Esc, which in vi leaves insert mode, and on a Mac
-the Option key is not Alt unless you tell the terminal so. (Until v4.149 the
+the Option key is not Alt unless you tell the terminal so. (Until v4.148.13 the
 keys were Ctrl-O, Ctrl-T and Alt-h/g/r/H; re-sourcing the script gives
 Ctrl-O and Ctrl-T back to bash.)
 
