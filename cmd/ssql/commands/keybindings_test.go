@@ -1,6 +1,8 @@
 package commands
 
 import (
+	"os"
+	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
@@ -104,7 +106,7 @@ func TestRetiredKeysAreGivenBack(t *testing.T) {
 	all := strings.Join(emittedScripts(), "\n")
 	for _, r := range retiredKeys {
 		for _, m := range []string{"emacs", "vi-insert", "vi-command"} {
-			guard := `bind -m ` + m + ` -X 2>/dev/null | grep -qF '"` + r.Seq + `": "` + r.Fn + `"'`
+			guard := `bind -m ` + m + ` -X 2>/dev/null | grep -F '"` + r.Seq + `"' | grep -qwF '` + r.Fn + `'`
 			if !strings.Contains(all, guard) {
 				t.Errorf("no script gives back %s %q (%s); want a line with %s", m, r.Seq, r.Fn, guard)
 			}
@@ -171,5 +173,35 @@ func TestEditKeyIsAMacro(t *testing.T) {
 	}
 	if n == 0 {
 		t.Fatal("no Edit row in KeyBindings")
+	}
+}
+
+// TestRetiredKeysGivenBackInEveryBindFormat runs the give-back lines
+// against a fake bind that lists -x bindings the way bash 5.2 does
+// ("\eh": "fn") and the way bash 5.3 does (key and command separated by
+// whitespace — its CHANGES, 5.3-alpha 3.aa/3.bb). Matching only the 5.2
+// form left a re-sourced bash 5.3 holding the old keys (the first macOS
+// CI run, Homebrew's bash 5.3, 2026-12-16).
+func TestRetiredKeysGivenBackInEveryBindFormat(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash not available")
+	}
+	const fake = `bind() { case " $* " in *" -X "*) printf '%s\n' "$FAKE_X";; *" -r "*) echo "REMOVED $*";; esac; }`
+	for _, format := range []string{`"\eh": "_ssql_help_at"`, `"\eh" "_ssql_help_at"`} {
+		cmd := exec.Command(bash, "--norc", "-c", fake+"\n"+KeyBindLines("_ssql_help_at"))
+		cmd.Env = append(os.Environ(), "FAKE_X="+format)
+		out, _ := cmd.CombinedOutput()
+		for _, m := range keymaps {
+			if want := `REMOVED -m ` + m + ` -r \eh`; !strings.Contains(string(out), want) {
+				t.Errorf("bind -X listing %s: %s was not given back:\n%s", format, m, out)
+			}
+		}
+	}
+	// A key bound to something else is left alone.
+	cmd := exec.Command(bash, "--norc", "-c", fake+"\n"+KeyBindLines("_ssql_help_at"))
+	cmd.Env = append(os.Environ(), `FAKE_X="\eh" "my_own_widget"`)
+	if out, _ := cmd.CombinedOutput(); strings.Contains(string(out), `-r \eh`) {
+		t.Errorf("a user's own Esc h binding was removed:\n%s", out)
 	}
 }

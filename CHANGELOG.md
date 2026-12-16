@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **The shell scripts refuse a shell they cannot run in, out loud.** `ssql -shell-init` and every key-binding script now print why and bind nothing under zsh or under bash older than 4 (macOS's `/bin/bash` is 3.2), instead of failing part-way through. The install and shell guides say bash 4 or later, and `brew install bash` on a Mac.
+
+### Fixed
+- **On bash 5.3, re-sourcing the script left the pre-v4.148.13 keys bound.** bash 5.3 lists `bind -x` bindings in a new form, which the give-back did not recognise, so a shell that had the old Ctrl-O, Ctrl-T or Alt keys kept them after `eval "$(ssql -shell-init)"`. Found by the new macOS CI job, which runs Homebrew's bash 5.3.
+
 ## [4.148.14] - 2026-12-16
 
 ### Fixed

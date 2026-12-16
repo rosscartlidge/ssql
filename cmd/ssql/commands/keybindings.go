@@ -96,7 +96,10 @@ func KeyBindLines(fn string) string {
 			continue
 		}
 		for _, m := range keymaps {
-			fmt.Fprintf(&b, `bind -m %s -X 2>/dev/null | grep -qF '"%s": "%s"' && { bind -m %s -r '%s'`, m, r.Seq, fn, m, r.Seq)
+			// Match the quoted key and the function as separate words:
+			// bash 5.2 lists `"\eh": "fn"`, bash 5.3 `"\eh" "fn"`
+			// (TestRetiredKeysGivenBackInEveryBindFormat).
+			fmt.Fprintf(&b, `bind -m %s -X 2>/dev/null | grep -F '"%s"' | grep -qwF '%s' && { bind -m %s -r '%s'`, m, r.Seq, fn, m, r.Seq)
 			if d := r.Default[m]; d != "" {
 				fmt.Fprintf(&b, `; bind -m %s '"%s": %s'`, m, r.Seq, d)
 			}
