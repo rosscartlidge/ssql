@@ -56,6 +56,8 @@ def run(vi):
     # above) has it taken back. In vi it is leaving insert mode, then h.
     got = fire(b"\x1bh")
     ok = "Sum field values" not in got
+    if not ok:
+        print("%s: ESC h showed help: %r" % ("vi" if vi else "emacs", got[-400:]))
     # Ctrl-X, a pause a person leaves, then the key: vi-insert binds
     # Ctrl-X itself (self-insert), and an ambiguous prefix waits only
     # keyseq-timeout before inserting ^X (Ross, 2026-11-03: "you havent
@@ -63,7 +65,14 @@ def run(vi):
     def ctrl_x(k, want, leak):
         os.write(fd, b"\x18"); time.sleep(0.3)
         got = fire(k)
-        return want in got and leak not in got
+        # Keep reading for up to 6 s: a CI Mac answers slower than here.
+        deadline = time.time() + 6
+        while want not in got and time.time() < deadline:
+            got += fire(b"")
+        ok = want in got and leak not in got
+        if not ok:
+            print("%s: Ctrl-X %s: %r" % ("vi" if vi else "emacs", k.decode(), got[-400:]))
+        return ok
     def both():
         return ctrl_x(b"h", "Sum field values", "-sumh") and ctrl_x(b"?", "ssql key bindings", "-sum?")
     # vi: ESC h left insert mode, so this is vi-command; then back into

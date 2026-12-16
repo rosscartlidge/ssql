@@ -14,7 +14,7 @@ import (
 // both emacs and vi modes under a low keyseq-timeout. Prints
 // "MODE: PASS|FAIL" per mode; "SKIP: <reason>" + exit 0 if no usable pty.
 const optimisePtyDriver = `
-import os, pty, time, select, re, sys
+import os, pty, time, select, re, sys, fcntl, termios, struct
 binDir, csv = sys.argv[1], sys.argv[2]
 
 def run(vi):
@@ -22,6 +22,10 @@ def run(vi):
     if pid == 0:
         os.environ.pop("TMUX", None)
         os.execvp("bash", ["bash", "--norc", "--noprofile", "-i"])
+    # Wide enough that the line never wraps: on macOS the temp dir is a
+    # long /var/folders/… path, and a wrapped line has no single CR
+    # segment holding the whole pipeline (the first macOS CI run).
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 400, 0, 0))
     def send(s): os.write(fd, s.encode()); time.sleep(0.4)
     def drain():
         o = b""
@@ -39,16 +43,23 @@ def run(vi):
     send("ssql from csv %s | ssql where -if age gt 20 | ssql where -if dept eq eng | ssql limit 2" % csv)
     time.sleep(0.5)
     os.write(fd, b"\x18"); time.sleep(0.3); os.write(fd, b"o")  # Ctrl-X, a pause, o
-    time.sleep(1.0)
-    after = drain().decode(errors="replace")
-    os.write(fd, b"\x03\n"); time.sleep(0.2); os.close(fd)
     # readline redraws the line by emitting CR; the FINAL line state is the
     # last CR-delimited segment that holds the pipeline (NOT the joined echo).
-    segs = [re.sub(r'\x1b\[[0-9;?]*[A-Za-z]|\x1b[A-Za-z]', '', s) for s in after.split("\r")]
-    cand = [s for s in segs if "ssql from csv" in s and "where" in s]
-    line = cand[-1] if cand else ""
-    # PASS: the two wheres merged into one (count of "ssql where" == 1) and no literal ^X or o.
-    return (line.count("ssql where") == 1) and ("dept eq eng" in line) and ("age gt 20" in line) and ("^X" not in line) and ("limit 2o" not in line)
+    # Read until it shows the merged form, for up to 6 s: the optimiser
+    # runs the pipeline and generate ssql, slower on a CI Mac than here.
+    after, line, ok = "", "", False
+    deadline = time.time() + 6
+    while time.time() < deadline and not ok:
+        after += drain().decode(errors="replace")
+        segs = [re.sub(r'\x1b\[[0-9;?]*[A-Za-z]|\x1b[A-Za-z]', '', s) for s in after.split("\r")]
+        cand = [s for s in segs if "ssql from csv" in s and "where" in s]
+        line = cand[-1] if cand else ""
+        # PASS: the two wheres merged into one and no literal ^X or o.
+        ok = (line.count("ssql where") == 1) and ("dept eq eng" in line) and ("age gt 20" in line) and ("^X" not in line) and ("limit 2o" not in line)
+    os.write(fd, b"\x03\n"); time.sleep(0.2); os.close(fd)
+    if not ok:
+        print("%s: final line %r" % ("vi" if vi else "emacs", line))
+    return ok
 
 try:
     ok_e = run(False)
