@@ -29,3 +29,28 @@ var ShellIntegrations = []ShellIntegration{
 	{"-run-keybinding", "Ctrl-X r: compile the pipeline as typed Go and run it", RunKeybindingScript},
 	{"-edit-keybinding", "Ctrl-X Ctrl-E (vi: v): edit the line in your editor, the pipeline laid out", EditKeybindingScript},
 }
+
+// shellGuardEnd ends the quoted heredoc GuardShellScript wraps a body in;
+// no script may contain it (TestShellScriptGuard).
+const shellGuardEnd = "__SSQL_SCRIPT_END__"
+
+// GuardShellScript wraps an emitted bash script so a shell that cannot
+// run it says why and binds nothing, instead of failing part-way: zsh has
+// no bind or complete, and bash 3.2 (macOS's /bin/bash) has no
+// READLINE_LINE (DFC176). The body is read from a quoted heredoc and
+// eval'd only in bash 4+, so no other shell ever parses it, and it stays
+// verbatim in the output (TestShellInitIncludesAll). A guard cannot just
+// `return`: the script runs under eval, outside any function.
+func GuardShellScript(body string) string {
+	return "IFS= read -r -d '' __ssql_script <<'" + shellGuardEnd + "'\n" +
+		body + "\n" + shellGuardEnd + "\n" +
+		`if [ -n "${ZSH_VERSION-}" ]; then
+    echo 'ssql: this script is for bash; in zsh use: eval "$(ssql -shell-init zsh)"' >&2
+elif [ "${BASH_VERSINFO[0]:-0}" -lt 4 ]; then
+    echo "ssql: the shell integration needs bash 4 or later, this is bash ${BASH_VERSION-?} (macOS: brew install bash)" >&2
+else
+    eval "$__ssql_script"
+fi
+unset __ssql_script
+`
+}

@@ -256,11 +256,17 @@ whatever we choose, as a doc note in `doc/install.md` and `doc/cli-shell.md`.
   - a value slot with no values (offer nothing; Ross, 2026-11-02).
   - These are today's pty assertions, moved to the protocol.
 
-## 7. Open questions for Ross
+## 7. Questions for Ross — answered 2026-12-16
 
-1. Option C (protocol, then thin glue), or A (a zsh copy of the script)?
-2. Should Tab in zsh complete upstream fields directly, making Ctrl-X f
-   redundant there but kept for consistency?
-3. Should zsh Tab output live in autocli (useful to its other programs), or
-   in ssql?
-4. Should a macOS CI job be added?
+1. **Option C**: the `-keypress` protocol, bash moved onto it first, then
+   thin zsh glue.
+2. **zsh Tab completes the real upstream fields**; Ctrl-X f stays, so the
+   keys match bash.
+3. **zsh Tab completion is generated in autocli**, so every autocli program
+   gets it; ssql reads the whole line autocli passes (`AUTOCLI_LINE`).
+4. **A macOS CI job runs the Mac-relevant tests on every push to main**
+   (`.github/workflows/macos.yml`), added before the rest so it guards it.
+
+The phases (guard, CI, `-keypress`, autocli, `-shell-init zsh`, docs and
+a minor release) are in the plan of 2026-12-16; §8 will record what was
+built.

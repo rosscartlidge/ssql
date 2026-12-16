@@ -5,6 +5,7 @@ import (
 	"github.com/rosscartlidge/ssql/v4"
 	"os"
 	"path/filepath"
+	"strings"
 
 	cf "github.com/rosscartlidge/autocli/v4"
 	"github.com/rosscartlidge/ssql/v4/cmd/ssql/commands"
@@ -164,18 +165,22 @@ func main() {
 	// -shell-init`) print the script instead of filtering (DFC134).
 	for _, a := range os.Args[1:min(2, len(os.Args))] {
 		// -shell-init: emit EVERYTHING in one eval (completion + every script).
+		// Every script is wrapped by GuardShellScript: zsh and bash 3.2
+		// get a message instead of a half-bound shell (DFC176).
 		if a == "-shell-init" || a == "--shell-init" {
-			os.Stdout.WriteString(buildRootCommand().GenerateCompletionScript())
+			var body strings.Builder
+			body.WriteString(buildRootCommand().GenerateCompletionScript())
 			for _, si := range commands.ShellIntegrations {
 				if si.Script != "" {
-					os.Stdout.WriteString(si.Script)
+					body.WriteString(si.Script)
 				}
 			}
+			os.Stdout.WriteString(commands.GuardShellScript(body.String()))
 			return
 		}
 		for _, si := range commands.ShellIntegrations {
 			if si.Script != "" && (a == si.Flag || a == "-"+si.Flag) {
-				os.Stdout.WriteString(si.Script)
+				os.Stdout.WriteString(commands.GuardShellScript(si.Script))
 				return
 			}
 		}

@@ -11,6 +11,10 @@ Field and value completion plus a family of single-key actions that work
 eval "$(ssql -shell-init)"     # completion + every key binding, in one eval
 ```
 
+It needs bash 4 or later. macOS's `/bin/bash` is 3.2 and its default shell
+is zsh: `brew install bash` and run that bash. In zsh or an old bash the
+script prints why and binds nothing.
+
 Then, while editing any `ssql … | ssql …` line:
 
 | Key | What it does |

@@ -75,6 +75,12 @@ Ctrl-X o optimise, Ctrl-X ? the list (see [The Shell Experience](cli-shell.md)):
 echo 'eval "$(ssql -shell-init)"' >> ~/.bashrc && source ~/.bashrc
 ```
 
+The script needs bash 4 or later. On a Mac the default shell is zsh and
+`/bin/bash` is version 3.2, so `brew install bash` first and run that bash
+(`exec "$(brew --prefix)/bin/bash"`, or make it your login shell with
+`chsh`). In any shell it cannot run in, the script says so and binds
+nothing.
+
 [**See CLI Tutorial →**](cli-codelab.md)
 
 ### Option 3: Download Binary

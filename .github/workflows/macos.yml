@@ -1,0 +1,68 @@
+name: macos
+
+# The shell integration on a real Mac (DFC176). Nothing else in CI runs
+# tests; this job exists because a Mac is where the shells differ: zsh is
+# the default, /bin/bash is 3.2, and the tools the key-binding scripts
+# call are BSD's. The pty tests drive whatever `bash` is first on PATH,
+# so Homebrew's bash goes first; /bin/bash and zsh check the guard that
+# makes a shell the script cannot run in say so and bind nothing.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  shell:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Homebrew bash first on PATH
+        run: |
+          brew install bash
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+
+      - name: Versions
+        run: |
+          sw_vers
+          go version
+          bash --version | head -1
+          /bin/bash --version | head -1
+          zsh --version
+          python3 --version
+
+      - name: Build ssql
+        run: go build -o "$RUNNER_TEMP/ssql" ./cmd/ssql && "$RUNNER_TEMP/ssql" version
+
+      - name: The guard refuses bash 3.2 and zsh
+        run: |
+          set -o pipefail
+          out=$(/bin/bash --norc -c "eval \"\$($RUNNER_TEMP/ssql -shell-init)\"; type -t _ssql_complete_field || echo unbound" 2>&1)
+          echo "$out"
+          grep -q 'needs bash 4 or later' <<<"$out"
+          grep -qx unbound <<<"$out"
+          out=$(zsh -f -c "eval \"\$($RUNNER_TEMP/ssql -shell-init)\"; whence -w _ssql_complete_field || echo unbound" 2>&1)
+          echo "$out"
+          grep -q 'this script is for bash' <<<"$out"
+          grep -qx unbound <<<"$out"
+
+      - name: Key binding and shell tests
+        run: go test ./cmd/ssql/commands -count=1 -run 'Key|Binding|Shell'
+
+      - name: Real-terminal tests
+        run: go test ./cmd/ssql -count=1 -timeout 30m -run 'PTY|Keybinding|ShellInit|BareSSQL'

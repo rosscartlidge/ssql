@@ -2,6 +2,7 @@ package commands
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -44,5 +45,38 @@ func TestShellIntegrationsCoverEmitters(t *testing.T) {
 	}
 	if len(seen) == 0 {
 		t.Fatal("no *KeybindingScript / *HelpersScript emitters found — regex or layout changed")
+	}
+}
+
+// TestShellScriptGuard: every emitted shell script is wrapped so that a
+// shell it cannot run in prints why and binds nothing, instead of
+// failing on its own mid-way (zsh has no bind or complete; bash 3.2,
+// macOS's /bin/bash, has no READLINE_LINE). zsh is detected by
+// ZSH_VERSION, which a bash with that variable set stands in for here;
+// bash 3.2 itself is checked by the macOS CI job (DFC176).
+func TestShellScriptGuard(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash not available")
+	}
+	body := "_ssql_guard_probe() { :; }\n# a body with 'quotes', $vars and \"doubles\"\n"
+	script := GuardShellScript(body)
+	run := func(env ...string) string {
+		cmd := exec.Command(bash, "--norc", "-c", `eval "$1"; type -t _ssql_guard_probe || echo undefined`, "x", script)
+		cmd.Env = append(os.Environ(), env...)
+		out, _ := cmd.CombinedOutput()
+		return string(out)
+	}
+	if got := run(); !strings.Contains(got, "function") {
+		t.Errorf("bash 4+: the guarded body did not run:\n%s", got)
+	}
+	got := run("ZSH_VERSION=5.9")
+	if !strings.Contains(got, "undefined") || !strings.Contains(got, "-shell-init zsh") {
+		t.Errorf("zsh: want the zsh message and nothing defined, got:\n%s", got)
+	}
+	for _, si := range ShellIntegrations {
+		if strings.Contains(si.Script, shellGuardEnd) {
+			t.Errorf("%s contains the guard's heredoc delimiter %q", si.Flag, shellGuardEnd)
+		}
 	}
 }
