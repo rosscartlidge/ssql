@@ -145,6 +145,16 @@ func main() {
 	// playground via commands.HandleCursorProtocol. WriteString (not
 	// fmt.Print) because the text may contain %. See commands/cursor_context.go
 	// for why the bash split couldn't do this itself.
+	// -keypress: what an ssql key does to the line, for the shell glue
+	// (bash, and zsh's twin; DFC176).
+	if out, errOut, code, ok := commands.HandleKeypress(os.Args[1:], buildRootCommand, os.Stdin); ok {
+		os.Stdout.WriteString(out)
+		os.Stderr.WriteString(errOut)
+		if code != 0 {
+			os.Exit(code)
+		}
+		return
+	}
 	if out, errOut, code, ok := commands.HandleCursorProtocol(os.Args[1:], buildRootCommand); ok {
 		os.Stdout.WriteString(out)
 		os.Stderr.WriteString(errOut)

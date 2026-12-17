@@ -93,12 +93,12 @@ func TestHelpKeybindingEmitted(t *testing.T) {
 		t.Fatalf("-help-keybinding: %v", err)
 	}
 	for _, want := range []string{
-		"_ssql_help_at", "READLINE_LINE", "-help-at", "display-popup", "$TMUX",
+		"_ssql_help_at", "READLINE_LINE", "_ssql_key help", "display-popup", "$TMUX",
 		`bind -m emacs -x '"\C-xh": _ssql_help_at'`,
 		`bind -m vi-insert -x '"\C-xh": _ssql_help_at'`,
 		`bind -m vi-command -x '"\C-xh": _ssql_help_at'`,
 		// Ctrl-X ? cheat-sheet of the whole key-binding family.
-		"_ssql_help_keys", "ssql key bindings",
+		"_ssql_help_keys", "_ssql_key keys",
 		`bind -m emacs -x '"\C-x?": _ssql_help_keys'`,
 		`bind -m vi-insert -x '"\C-x?": _ssql_help_keys'`,
 		`bind -m vi-command -x '"\C-x?": _ssql_help_keys'`,

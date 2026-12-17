@@ -127,10 +127,15 @@ AUTOCLI_FIELDS="host,path,format,date" ./ssql -complete 7 from catalog test-data
 
 Field *names* across a pipe come from **Ctrl-X f** (`ssql -field-keybinding`), not
 Tab (see the cache-removal note up top). The Ctrl-X f `bind -x` function reads the
-whole line via `READLINE_LINE` and asks the binary which command's schema feeds
-the cursor — it does **not** split the line itself. Two protocol flags do the
-paren-aware parsing in Go (`cmd/ssql/cursor_context.go`, unit-tested in
-`cursor_context_test.go`):
+whole line via `READLINE_LINE` and hands it to `ssql -keypress field POINT LINE`
+(`commands/keypress.go`, DFC176), which decides everything — placeholder
+stripping, the value or field phase, quoting, the common prefix — and answers
+with shell assignments the glue (`_ssql_key`, `commands/keypress_bash.go`)
+applies. For field names the answer is a command for the shell to run (the
+upstream under `SSQL_MODE=schema` into `generate schema`); its output goes
+back with `-keypress field -continue`. Every ssql key works this way, so a
+second shell (zsh) needs only glue. The paren-aware parsing underneath is in
+Go (`cmd/ssql/cursor_context.go`, unit-tested in `cursor_context_test.go`):
 
 - `ssql -complete-source "<line-up-to-cursor>"` → the shell command whose
   `SSQL_MODE=schema` output should drive completion at the cursor.
@@ -179,7 +184,7 @@ uses and a nested value is offered as its JSON text. autocli's built-in
 line sampler is left only the formats `from` does not route; it could
 not open a `.json` array file, printed `%v` of a list (`[go rust]`) and
 knew no paths. The binding single-quotes a completed value whenever it
-holds anything outside `[A-Za-z0-9._/:@%+=,-]` (`_ssql_needs_quote`),
+holds anything outside `[A-Za-z0-9._/:@%+=,-]` (`needsShellQuote`, `keypress.go`),
 escaping an apostrophe, so `'["go","rust"]'` lands as one argument.
 Object values are still dropped by the binding's `{`-prefixed directive
 filter — an object is a poor `eq` operand anyway. Gates:

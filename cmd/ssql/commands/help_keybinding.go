@@ -28,40 +28,12 @@ var HelpKeybindingScript = `# ssql help-at-cursor keybinding — install with:
 #   eval "$(ssql -help-keybinding)"
 # Then, with the cursor on an ssql command/flag, press Ctrl-X h. Rebind below.
 
-` + ssqlPopupFunc + `
-_ssql_help_at() {
-    # The current pipeline stage at the cursor, paren-aware (a pipe inside a
-    # <(…) process substitution is not a stage boundary, and inside a procsub
-    # the stage is within it). See cursor_context.go.
-    local before="${READLINE_LINE:0:$READLINE_POINT}"
-    # Only act on ssql stages (paren-aware: a pipe inside <(…) is not a
-    # stage boundary — see cursor_context.go).
-    local stage
-    stage=$(command ssql -cursor-stage "$before" 2>/dev/null)
-    [[ "$stage" == ssql* ]] || return
-
-    # ssql finds the word under the cursor itself, quote-aware: an -if-expr
-    # with spaces is one word (bash's read -ra would split it and lose the
-    # expression argument). Capture stderr+exit so a failure surfaces in the
-    # popup rather than flashing nothing.
-    local help rc
-    help=$(command ssql -help-at-cursor "$before" 2>&1)
-    rc=$?
-    if (( rc != 0 )) || [[ -z "$help" ]]; then
-        _ssql_show_help "ssql: no help available here
-
-${help:-<no output>}"
-        return
-    fi
-    _ssql_show_help "$help"
-}
-
-# Ctrl-X ?: cheat-sheet of the whole ssql key-binding family, for rediscovery.
-# The list below is generated from the KeyBindings table (commands/
-# keybindings.go) — keep it the source of truth, do not hand-edit here.
-_ssql_help_keys() {
-    _ssql_show_help "` + KeyBindingsHelp() + `"
-}
+` + ssqlKeyGlue + `
+# Ctrl-X h: help for the word under the cursor; Ctrl-X ?: the key list
+# (generated from the KeyBindings table, keybindings.go). ssql decides the
+# text (-keypress help / keys); _ssql_show_help shows it.
+_ssql_help_at() { _ssql_key help; }
+_ssql_help_keys() { _ssql_key keys; }
 
 # Bind in every keymap (generated from the KeyBindings table: Ctrl-X and a
 # key, the same in emacs and vi).

@@ -22,42 +22,13 @@ var CodeKeybindingScript = `# ssql show-generated-code keybinding — install wi
 #   eval "$(ssql -code-keybinding)"
 # Then, with an ssql pipeline on the line, press Ctrl-X g. Rebind below.
 
-` + ssqlPopupFunc + `
-_ssql_show_go() {
-    # Only act on lines that look like an ssql pipeline.
-    [[ "$READLINE_LINE" == *ssql* ]] || return
-    # Generate (don't run) the typed Go for the line — codegen only, no data.
-    # On failure (an unsupported flag, a typed-mode-only limitation, a bad
-    # operator, …) show the error in the popup instead of silently doing
-    # nothing. The clean message goes to a failing STAGE's stderr; generate-go's
-    # own stderr just re-wraps it. Capture them separately (a stage's stderr
-    # must stay OUT of the fragment stream) and prefer the stage error.
-    # Only the run of ssql stages is generated; a producer before them or a
-    # pager/redirection after them is the shell's business, not the program's.
-    local seg
-    seg=$(command ssql -split-pipeline "$READLINE_LINE" 2>&1 | sed -n 2p)
-    if [[ -z "$seg" ]]; then
-        _ssql_show_help "ssql: cannot generate Go for this line
-
-$(command ssql -split-pipeline "$READLINE_LINE" 2>&1)"; return
-    fi
-    local out rc e1 e2 msg
-    e1=$(mktemp) && e2=$(mktemp) || { _ssql_show_help "ssql: cannot generate Go (mktemp failed)"; return; }
-    out=$( (export SSQL_MODE=typed; eval "$seg") 2>"$e1" \
-           | command ssql generate go 2>"$e2" )
-    rc=$?
-    msg=$(<"$e1"); [[ -z "$msg" ]] && msg=$(<"$e2")
-    rm -f "$e1" "$e2"
-    # Keep the distinct real errors, drop the downstream re-reports.
-    msg=$(_ssql_clean_err "$msg")
-    if (( rc != 0 )) || [[ -z "$out" ]]; then
-        _ssql_show_help "ssql: cannot generate Go for this pipeline
-
-${msg:-<no output — is this a complete ssql pipeline?>}"
-        return
-    fi
-    _ssql_show_help "$out"
-}
+` + ssqlKeyGlue + `
+# Ctrl-X g: ssql splits off the line's run of ssql stages (a producer
+# before them or a pager after them is the shell's business), this shell
+# runs them under SSQL_MODE=typed into generate go, and ssql turns the
+# result — the program, or the failing stage's own message with the
+# downstream re-reports dropped — into the page shown (-keypress go).
+_ssql_show_go() { _ssql_key go; }
 
 # Bind in every keymap (generated from the KeyBindings table: Ctrl-X and a
 # key, the same in emacs and vi).

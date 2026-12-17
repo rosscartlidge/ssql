@@ -23,15 +23,10 @@ var EditKeybindingScript = `# ssql editor key: the pipeline laid out one stage t
 # editor ($VISUAL, else $EDITOR) opens with the ssql pipeline laid out, and
 # bash runs the file when you save and quit. Other lines open unchanged.
 
-_ssql_pretty_line() {
-    [[ "$READLINE_LINE" == *ssql* ]] || return
-    local pretty
-    pretty=$(command ssql -pretty-line "$READLINE_LINE" 2>/dev/null) || return
-    if [[ -n "$pretty" ]]; then
-        READLINE_LINE="$pretty"
-        READLINE_POINT=${#READLINE_LINE}
-    fi
-}
+` + ssqlKeyGlue + `
+# The rewrite half of the editor key: the ssql pipeline laid out one stage
+# to a line (-keypress edit, PrettyLine); other lines stay as they are.
+_ssql_pretty_line() { _ssql_key edit; }
 
 # Generated from the KeyBindings table: the key is a macro of the rewrite
 # (a bind -x function) and bash's own editor command, so bash still opens

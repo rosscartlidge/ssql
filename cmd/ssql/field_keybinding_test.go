@@ -192,7 +192,7 @@ func TestFieldKeybindingEmitted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("-field-keybinding: %v", err)
 	}
-	for _, want := range []string{"_ssql_complete_field", "READLINE_LINE", "SSQL_MODE=schema", "generate schema",
+	for _, want := range []string{"_ssql_complete_field", "READLINE_LINE", "_ssql_key field", "command ssql -keypress",
 		`bind -m emacs -x '"\C-xf": _ssql_complete_field'`,
 		`bind -m vi-insert -x '"\C-xf": _ssql_complete_field'`} {
 		if !strings.Contains(string(out), want) {

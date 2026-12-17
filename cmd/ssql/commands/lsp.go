@@ -501,20 +501,7 @@ func isExprIdent(c byte) bool {
 // from cacheFile when one is given (the Ctrl-X f protocol); requests are
 // answered one at a time, so the environment is the server's to set.
 func (s *lspServer) autocliComplete(args []string, pos int, cacheFile string) []string {
-	prev, had := os.LookupEnv("AUTOCLI_CACHE_FILE")
-	os.Setenv("AUTOCLI_CACHE_FILE", cacheFile)
-	defer func() {
-		if had {
-			os.Setenv("AUTOCLI_CACHE_FILE", prev)
-		} else {
-			os.Unsetenv("AUTOCLI_CACHE_FILE")
-		}
-	}()
-	c, err := s.root.Complete(args, pos)
-	if err != nil {
-		return nil
-	}
-	return c
+	return completeWithCache(s.root, args, pos, cacheFile)
 }
 
 // runsWhileTyping reports whether the server may run line's pipeline to
@@ -570,7 +557,7 @@ func (s *lspServer) upstreamValues(before, line string, args []string, pos int) 
 	}
 	var vals []string
 	for _, v := range s.autocliComplete(args, pos, src) {
-		if v == "" || v == FieldHintToken || v == ValueHintToken || strings.HasPrefix(v, "{") || (strings.HasPrefix(v, "<") && strings.HasSuffix(v, ">")) {
+		if completionNoise(v) {
 			continue
 		}
 		vals = append(vals, v)

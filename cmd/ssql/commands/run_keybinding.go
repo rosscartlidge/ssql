@@ -29,22 +29,27 @@ var RunKeybindingScript = `# ssql convert-to-typed-and-run keybinding — instal
 #   eval "$(ssql -run-keybinding)"
 # Then, with an ssql pipeline on the line, press Ctrl-X r. Rebind below.
 
-` + ssqlPopupFunc + `
-_ssql_typed_run() {
-    # Only act on lines that look like an ssql pipeline.
-    [[ "$READLINE_LINE" == *ssql* ]] || return
-    # The line is a SHELL pipeline: compile only its run of ssql stages, and
-    # keep what is before and after them (a producer feeding stdin; a pager,
-    # a head, a redirection) exactly where they were typed.
-    local -a parts
-    local splitf; splitf=$(mktemp) || return
-    if ! command ssql -split-pipeline "$READLINE_LINE" >"$splitf" 2>&1; then
-        _ssql_show_help "ssql: cannot compile this line
-
-$(<"$splitf")"; rm -f "$splitf"; return
+` + ssqlKeyGlue + `
+# Milliseconds since the epoch: bash 5's EPOCHREALTIME, else whole seconds
+# (date +%s%N is GNU's; a Mac's date prints the N).
+_ssql_now_ms() {
+    if [[ -n "${EPOCHREALTIME-}" ]]; then
+        local us=${EPOCHREALTIME/[.,]/}
+        printf '%s' $(( 10#$us / 1000 ))
+    else
+        printf '%s' $(( $(date +%s) * 1000 ))
     fi
-    mapfile -t parts <"$splitf"; rm -f "$splitf"
-    local prefix="${parts[0]}" seg="${parts[1]}" suffix="${parts[2]}"
+}
+
+_ssql_typed_run() {
+    # ssql splits the line (-keypress run): the shell prefix feeding stdin,
+    # the run of ssql stages to compile, and the suffix (a pager, a head, a
+    # redirection), which stay exactly where they were typed. A line that
+    # cannot compile comes back as a page saying why, and no split.
+    local _ssql_set _ssql_line _ssql_point _ssql_how _ssql_show _ssql_run \
+          _ssql_prefix= _ssql_seg= _ssql_suffix=
+    _ssql_ask run "$READLINE_POINT" "$READLINE_LINE"
+    [[ -n "$_ssql_seg" ]] || return
     # Compiling takes a moment and reads data — say so before the pause.
     printf '\n[ssql: compiling typed pipeline and running…]\n'
     # Generate typed Go from the ssql stages and build it into a temp binary.
@@ -52,8 +57,8 @@ $(<"$splitf")"; rm -f "$splitf"; return
     # they show in a popup instead of an inline error wall.
     local errf bin t0 t1 t2
     errf=$(mktemp) && bin=$(mktemp) || return
-    t0=$(date +%s%N)
-    (export SSQL_MODE=typed; eval "$seg") 2>"$errf" \
+    t0=$(_ssql_now_ms)
+    (export SSQL_MODE=typed; eval "$_ssql_seg") 2>"$errf" \
         | command ssql generate go -build "$bin" 2>>"$errf"
     local rc=${PIPESTATUS[1]}
     if (( rc != 0 )); then
@@ -62,20 +67,20 @@ $(<"$splitf")"; rm -f "$splitf"; return
 $(_ssql_clean_err "$(<"$errf")")"
         rm -f "$errf" "$bin"; return
     fi
-    t1=$(date +%s%N)
+    t1=$(_ssql_now_ms)
     # Run the program in the user's own pipeline: prefix | program suffix.
     # Its stdout STREAMS wherever the line sends it; readline redraws after.
-    eval "$prefix \"$bin\" $suffix" 2>>"$errf"
+    eval "$_ssql_prefix \"$bin\" $_ssql_suffix" 2>>"$errf"
     rc=$?
-    t2=$(date +%s%N)
+    t2=$(_ssql_now_ms)
     if (( rc != 0 )); then
         _ssql_show_help "ssql: pipeline failed (exit $rc)
 
 $(_ssql_clean_err "$(<"$errf")")"
     else
         printf '[ssql: compiled in %d.%03ds, ran in %d.%03ds]\n' \
-            $(( (t1 - t0) / 1000000000 )) $(( (t1 - t0) / 1000000 % 1000 )) \
-            $(( (t2 - t1) / 1000000000 )) $(( (t2 - t1) / 1000000 % 1000 ))
+            $(( (t1 - t0) / 1000 )) $(( (t1 - t0) % 1000 )) \
+            $(( (t2 - t1) / 1000 )) $(( (t2 - t1) % 1000 ))
         [[ -s "$errf" ]] && printf '%s\n' "$(<"$errf")"
     fi
     rm -f "$errf" "$bin"

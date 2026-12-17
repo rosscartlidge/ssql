@@ -138,11 +138,15 @@ func TestKeyBindingsHelpListsAll(t *testing.T) {
 	}
 }
 
-// TestHelpKeybindingEmbedsCheatSheet ties the emitted help script to the
-// table: the script must embed exactly the generated cheat-sheet.
+// TestHelpKeybindingEmbedsCheatSheet ties Ctrl-X ? to the table: the help
+// script asks -keypress keys, whose page is exactly the generated
+// cheat-sheet.
 func TestHelpKeybindingEmbedsCheatSheet(t *testing.T) {
-	if !strings.Contains(HelpKeybindingScript, KeyBindingsHelp()) {
-		t.Error("HelpKeybindingScript does not embed KeyBindingsHelp() — generation is broken")
+	if !strings.Contains(HelpKeybindingScript, "_ssql_help_keys() { _ssql_key keys; }") {
+		t.Error("HelpKeybindingScript's Ctrl-X ? does not ask -keypress keys")
+	}
+	if r := keypressFor("").keys(); r.show != KeyBindingsHelp() {
+		t.Error("-keypress keys is not KeyBindingsHelp() — generation is broken")
 	}
 }
 

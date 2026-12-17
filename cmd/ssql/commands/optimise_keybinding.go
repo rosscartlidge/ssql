@@ -22,17 +22,10 @@ var OptimiseKeybindingScript = `# ssql in-situ pipeline optimiser — install wi
 # Then, with an ssql pipeline on the line, press Ctrl-X o to rewrite it to
 # its optimised form. Undo with Ctrl-_ (emacs) or u (vi). Rebind below.
 
-_ssql_optimise_pipeline() {
-    # Only touch lines that look like an ssql pipeline.
-    [[ "$READLINE_LINE" == *ssql* ]] || return
-    local opt
-    opt=$( (export SSQL_MODE=record; eval "$READLINE_LINE") 2>/dev/null \
-           | command ssql generate ssql 2>/dev/null )
-    if [[ -n "$opt" && "$opt" != "$READLINE_LINE" ]]; then
-        READLINE_LINE="$opt"
-        READLINE_POINT=${#READLINE_LINE}
-    fi
-}
+` + ssqlKeyGlue + `
+# Ctrl-X o: this shell runs the line under SSQL_MODE=record into
+# generate ssql, and ssql puts the rewrite on the line (-keypress optimise).
+_ssql_optimise_pipeline() { _ssql_key optimise; }
 
 # Bind in every keymap (generated from the KeyBindings table: Ctrl-X and a
 # key, the same in emacs and vi).

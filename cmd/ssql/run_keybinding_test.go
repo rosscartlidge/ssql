@@ -106,7 +106,7 @@ func TestRunKeybindingEmitted(t *testing.T) {
 		t.Fatalf("-run-keybinding: %v", err)
 	}
 	for _, want := range []string{
-		"_ssql_typed_run", "READLINE_LINE", "SSQL_MODE=typed", "-split-pipeline", "generate go -build",
+		"_ssql_typed_run", "READLINE_LINE", "SSQL_MODE=typed", "_ssql_ask run", "generate go -build",
 		`bind -m emacs -x '"\C-xr": _ssql_typed_run'`,
 		`bind -m vi-insert -x '"\C-xr": _ssql_typed_run'`,
 		`bind -m vi-command -x '"\C-xr": _ssql_typed_run'`,
