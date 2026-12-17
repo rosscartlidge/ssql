@@ -155,10 +155,20 @@ func editBindLines(kb KeyBinding) string {
 // text is embedded in a bash double-quoted string, so descriptions must stay
 // free of ", $, ` and \ (plain English — review + tests keep them so).
 func KeyBindingsHelp() string {
+	return keyBindingsHelpFor("bash")
+}
+
+// keyBindingsHelpFor is the cheat-sheet as shell shows it: zsh keeps its
+// vi command mode v (visual-mode), so an Edit row is its Ctrl-X key only.
+func keyBindingsHelpFor(shell string) string {
 	var b strings.Builder
 	b.WriteString("ssql key bindings (emacs and vi mode alike)\n\n")
 	for _, kb := range KeyBindings {
-		fmt.Fprintf(&b, "  %-18s %s\n", kb.Label(), kb.Desc)
+		label := kb.Label()
+		if shell == "zsh" {
+			label = kb.Key
+		}
+		fmt.Fprintf(&b, "  %-18s %s\n", label, kb.Desc)
 	}
 	b.WriteString("\nRun 'ssql' with no arguments to see how to enable each binding.")
 	return b.String()

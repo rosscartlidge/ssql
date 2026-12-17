@@ -116,24 +116,14 @@ func buildRootCommand() *cf.Command {
 		fmt.Println()
 		fmt.Println("Use -help to see available subcommands")
 		fmt.Println()
+		// One line per shell, nothing more (Ross, 2026-12-17: the list of
+		// per-key flags confused more than it helped). The individual
+		// -*-keybinding flags still work; Ctrl-X ? lists the keys.
 		binaryName := filepath.Base(os.Args[0])
-		fmt.Println("Shell integration — add this one line to your ~/.bashrc:")
-		fmt.Printf("  eval \"$(%s -shell-init)\"     # enables everything below in one eval\n", binaryName)
-		fmt.Println()
-		fmt.Println("…or enable pieces individually:")
-		// Align the trailing comments. Driven by commands.ShellIntegrations so
-		// new integrations appear here automatically.
-		maxFlag := 0
-		for _, si := range commands.ShellIntegrations {
-			if len(si.Flag) > maxFlag {
-				maxFlag = len(si.Flag)
-			}
-		}
-		for _, si := range commands.ShellIntegrations {
-			line := fmt.Sprintf("  eval \"$(%s %s)\"", binaryName, si.Flag)
-			pad := maxFlag - len(si.Flag) + 2
-			fmt.Printf("%s%*s# %s\n", line, pad, "", si.Desc)
-		}
+		fmt.Println("Shell integration (Tab completion and the Ctrl-X keys): add one line")
+		fmt.Printf("  to ~/.bashrc:  eval \"$(%s -shell-init)\"\n", binaryName)
+		fmt.Printf("  to ~/.zshrc:   eval \"$(%s -shell-init zsh)\"\n", binaryName)
+		fmt.Println("Then Ctrl-X ? lists the keys.")
 		return nil
 	}).Build()
 }
@@ -147,6 +137,12 @@ func main() {
 	// for why the bash split couldn't do this itself.
 	// -keypress: what an ssql key does to the line, for the shell glue
 	// (bash, and zsh's twin; DFC176).
+	// Tab from zsh, which passes the line: real upstream fields and values
+	// where bash's Tab answers a placeholder (commands/tab_line.go).
+	if out, ok := commands.HandleLineCompletion(os.Args[1:], buildRootCommand); ok {
+		os.Stdout.WriteString(out)
+		return
+	}
 	if out, errOut, code, ok := commands.HandleKeypress(os.Args[1:], buildRootCommand, os.Stdin); ok {
 		os.Stdout.WriteString(out)
 		os.Stderr.WriteString(errOut)
@@ -178,6 +174,19 @@ func main() {
 		// Every script is wrapped by GuardShellScript: zsh and bash 3.2
 		// get a message instead of a half-bound shell (DFC176).
 		if a == "-shell-init" || a == "--shell-init" {
+			shell := "bash"
+			if len(os.Args) > 2 {
+				shell = os.Args[2]
+			}
+			switch shell {
+			case "bash":
+			case "zsh":
+				os.Stdout.WriteString(commands.ZshShellInit(buildRootCommand().GenerateZshCompletionScript()))
+				return
+			default:
+				fmt.Fprintf(os.Stderr, "ssql -shell-init: unknown shell %q (bash, zsh)\n", shell)
+				os.Exit(2)
+			}
 			var body strings.Builder
 			body.WriteString(buildRootCommand().GenerateCompletionScript())
 			for _, si := range commands.ShellIntegrations {

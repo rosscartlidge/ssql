@@ -362,7 +362,7 @@ func (k *keypress) help() keypressReply {
 // keys is Ctrl-X ?: the key list.
 func (k *keypress) keys() keypressReply {
 	var r keypressReply
-	r.page(KeyBindingsHelp())
+	r.page(keyBindingsHelpFor(os.Getenv("SSQL_SHELL"))) // zsh's glue says SSQL_SHELL=zsh
 	return r
 }
 

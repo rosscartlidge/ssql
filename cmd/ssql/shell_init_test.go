@@ -36,8 +36,9 @@ func TestShellInitIncludesAll(t *testing.T) {
 	}
 }
 
-// TestBareSSQLListsShellInit confirms the bare-`ssql` hint recommends
-// -shell-init and still lists every individual integration flag.
+// TestBareSSQLListsShellInit: the bare-`ssql` hint is one line per shell
+// and nothing else (Ross, 2026-12-17: the per-key flags listed under it
+// confused people; they still work, and Ctrl-X ? lists the keys).
 func TestBareSSQLListsShellInit(t *testing.T) {
 	bin := buildSSQLForTypedTest(t)
 	out, err := exec.Command(bin).CombinedOutput()
@@ -45,12 +46,14 @@ func TestBareSSQLListsShellInit(t *testing.T) {
 		t.Fatalf("bare ssql: %v\n%s", err, out)
 	}
 	s := string(out)
-	if !strings.Contains(s, "-shell-init") {
-		t.Error("bare `ssql` hint does not recommend -shell-init")
+	for _, want := range []string{" -shell-init)\"", " -shell-init zsh)\"", "~/.bashrc", "~/.zshrc", "Ctrl-X ?"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("bare `ssql` hint lacks %s:\n%s", want, s)
+		}
 	}
 	for _, si := range commands.ShellIntegrations {
-		if !strings.Contains(s, si.Flag) {
-			t.Errorf("bare `ssql` hint does not list %s", si.Flag)
+		if strings.Contains(s, si.Flag) {
+			t.Errorf("bare `ssql` hint lists the individual flag %s:\n%s", si.Flag, s)
 		}
 	}
 }

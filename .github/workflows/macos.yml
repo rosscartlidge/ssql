@@ -5,7 +5,8 @@ name: macos
 # the default, /bin/bash is 3.2, and the tools the key-binding scripts
 # call are BSD's. The pty tests drive whatever `bash` is first on PATH,
 # so Homebrew's bash goes first; /bin/bash and zsh check the guard that
-# makes a shell the script cannot run in say so and bind nothing.
+# makes a shell the script cannot run in say so and bind nothing. zsh,
+# the Mac's own shell, is driven by the zsh pty tests (TestZshKeysPTY).
 
 on:
   push:
@@ -61,8 +62,16 @@ jobs:
           grep -q 'this script is for bash' <<<"$out"
           grep -qx unbound <<<"$out"
 
+      - name: The zsh script parses, and bash refuses it
+        run: |
+          "$RUNNER_TEMP/ssql" -shell-init zsh > "$RUNNER_TEMP/init.zsh"
+          zsh -n "$RUNNER_TEMP/init.zsh"
+          out=$(/bin/bash --norc -c "eval \"\$(cat $RUNNER_TEMP/init.zsh)\"" 2>&1)
+          echo "$out"
+          grep -q 'this script is for zsh' <<<"$out"
+
       - name: Key binding and shell tests
-        run: go test ./cmd/ssql/commands -count=1 -run 'Key|Binding|Shell'
+        run: go test ./cmd/ssql/commands -count=1 -run 'Key|Binding|Shell|Zsh'
 
       - name: Real-terminal tests
-        run: go test ./cmd/ssql -count=1 -timeout 30m -run 'PTY|Keybinding|ShellInit|BareSSQL'
+        run: go test ./cmd/ssql -count=1 -timeout 30m -run 'PTY|Keybinding|ShellInit|BareSSQL|Zsh|LineCompletion'
