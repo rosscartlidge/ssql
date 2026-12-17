@@ -19,6 +19,16 @@ func TestLineCompletion(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "p.csv"), []byte("name,dept,age\nAnn,eng,30\nBob,ops,25\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// The upstream runs as the shell would run it, so the `ssql` it names
+	// is the one on PATH: put this build there, not whatever is installed
+	// (the macOS runner has none; here it was ~/go/bin's).
+	binDir := filepath.Join(dir, "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(bin, filepath.Join(binDir, "ssql")); err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		name, line string
 		args       []string
@@ -35,7 +45,7 @@ func TestLineCompletion(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			cmd := exec.Command(bin, append([]string{"-complete"}, c.args...)...)
 			cmd.Dir = dir
-			cmd.Env = append(os.Environ(), "AUTOCLI_LINE="+c.line)
+			cmd.Env = append(os.Environ(), "AUTOCLI_LINE="+c.line, "PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 			out, err := cmd.Output()
 			if err != nil {
 				t.Fatalf("-complete: %v", err)
