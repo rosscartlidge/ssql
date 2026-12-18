@@ -1,19 +1,22 @@
 # The Shell Experience
 
-ssql is built to be typed live at the prompt: one line in `~/.bashrc` turns bash into an ssql-aware editor. The CLI codelab walks through it; this page is the reference.
+ssql is built to be typed live at the prompt: one line in `~/.bashrc` or `~/.zshrc` turns bash or zsh into an ssql-aware editor. The CLI codelab walks through it; this page is the reference.
 
 [Back to Documentation](README.md)
 
-Field and value completion plus a family of single-key actions that work
-**on the pipeline you're editing**, all from one line in `~/.bashrc`:
+Pipeline-aware field and value completion, plus a family of single-key actions that work
+**on the pipeline you're editing**, all from one line in your shell's
+startup file:
 
 ```bash
-eval "$(ssql -shell-init)"     # completion + every key binding, in one eval
+eval "$(ssql -shell-init)"       # bash: in ~/.bashrc
+eval "$(ssql -shell-init zsh)"   # zsh (the macOS default): in ~/.zshrc
 ```
 
-It needs bash 4 or later. macOS's `/bin/bash` is 3.2 and its default shell
-is zsh: `brew install bash` and run that bash. In zsh or an old bash the
-script prints why and binds nothing.
+The bash script needs bash 4 or later (macOS's `/bin/bash` is 3.2: use
+zsh there, or `brew install bash`). A script run in the wrong shell, or in
+an old bash, prints why and binds nothing. The zsh section below has what
+differs in zsh.
 
 Then, while editing any `ssql … | ssql …` line:
 
@@ -53,6 +56,32 @@ ssql conventions     # cross-cutting semantics: update SET, _schema headers, SSQ
 > opens in `$PAGER` (less: `q` restores the line) and a short one prints
 > inline; `SSQL_POPUP=inline|pager` overrides the choice. Bindings are installed in the emacs, vi-insert and
 > vi-command keymaps, so they work whichever editing mode you prefer.
+
+## zsh
+
+`eval "$(ssql -shell-init zsh)"` in `~/.zshrc` gives zsh the same keys, in
+the emacs, viins and vicmd keymaps, and Tab completion of commands, flags,
+fields and values. It works before or after `compinit` in the file; if
+nothing runs `compinit` (a bare `~/.zshrc` on a Mac), the script runs
+`compinit -i` itself at the first prompt, skipping any directory compaudit
+calls insecure instead of asking about it. oh-my-zsh and other frameworks
+run `compinit` for you.
+
+Where zsh differs from bash:
+
+- **Tab sees the whole line.** zsh hands the completion the line up to the
+  cursor, so Tab after a `|` lists the real upstream fields and values,
+  not the `Use-Ctrl-X-f` hint bash gives. It runs the upstream only when
+  every stage is ssql and nothing in it writes a file, redirects or holds
+  a `$(…)`, and gives up after 2 seconds; otherwise you get the hint,
+  and Ctrl-X f still works.
+- **Ctrl-X Ctrl-E** opens the laid-out pipeline in `$VISUAL` with zsh's
+  `edit-command-line`; saving puts it back on the prompt to run with Enter,
+  rather than running it as bash does. In vi command mode `v` stays zsh's
+  visual mode.
+- The keys override zsh's own Ctrl-X g (list-expand) and Ctrl-X r (history
+  search); `compinit`'s Ctrl-X h and Ctrl-X ? are bound only where nothing
+  else is, so ssql's keep them.
 
 ## Editing a pipeline in your editor
 

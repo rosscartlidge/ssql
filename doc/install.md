@@ -67,19 +67,24 @@ Alice,30,95000
 Bob,25,65000" | ssql from csv | ssql where -if age gt 28
 ```
 
-Then turn bash into an ssql-aware editor — completion plus the Ctrl-X key
-bindings: Ctrl-X f fields, Ctrl-X h help, Ctrl-X g / r the generated Go,
-Ctrl-X o optimise, Ctrl-X ? the list (see [The Shell Experience](cli-shell.md)):
+Then turn your shell into an ssql-aware editor — completion plus the
+Ctrl-X key bindings: Ctrl-X f fields, Ctrl-X h help, Ctrl-X g / r the
+generated Go, Ctrl-X o optimise, Ctrl-X ? the list (see
+[The Shell Experience](cli-shell.md)). In bash:
 
 ```bash
 echo 'eval "$(ssql -shell-init)"' >> ~/.bashrc && source ~/.bashrc
 ```
 
-The script needs bash 4 or later. On a Mac the default shell is zsh and
-`/bin/bash` is version 3.2, so `brew install bash` first and run that bash
-(`exec "$(brew --prefix)/bin/bash"`, or make it your login shell with
-`chsh`). In any shell it cannot run in, the script says so and binds
-nothing.
+In zsh, the default shell on a Mac:
+
+```bash
+echo 'eval "$(ssql -shell-init zsh)"' >> ~/.zshrc && exec zsh
+```
+
+The bash script needs bash 4 or later (macOS's `/bin/bash` is 3.2; on a
+Mac use the zsh line). A script run in a shell it was not written for
+says so and binds nothing.
 
 [**See CLI Tutorial →**](cli-codelab.md)
 

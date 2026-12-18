@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,6 +12,12 @@ import (
 
 	cf "github.com/rosscartlidge/autocli/v4"
 )
+
+// needsShellQuote: a value the shell would split or expand, which a
+// completion inserts single-quoted (the Ctrl-X f rule; the language
+// server uses it too). Here, not in lsp.go, because the slim build
+// (playground, WebVM) has keypress and not the language server.
+var needsShellQuote = regexp.MustCompile(`[^A-Za-z0-9._/:@%+=,-]`)
 
 // The -keypress protocol (DFC176): what one ssql key does to the line,
 // decided here, so a shell's key binding is glue that reads the line,

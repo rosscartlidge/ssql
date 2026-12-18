@@ -354,10 +354,6 @@ func (s *lspServer) rangeOf(text string, from, to int) lspRange {
 
 // ---- completion -----------------------------------------------------
 
-// needsShellQuote: a value the shell would split or expand, which a
-// completion inserts single-quoted (the Ctrl-X f rule).
-var needsShellQuote = regexp.MustCompile(`[^A-Za-z0-9._/:@%+=,-]`)
-
 // completion answers at doc offset off the way Tab and Ctrl-X f answer on
 // the joined line: autocli's own candidates; for a field slot, the
 // fields of the schema flowing in from upstream; for a value slot,

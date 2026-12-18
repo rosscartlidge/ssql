@@ -31,7 +31,7 @@ type faq struct {
 	docsK   int
 	system  string // the CLI prompt plus the sample data's schemas
 	latest  string // the latest release, X.Y.Z (the eval's {{latest}})
-	keys    string // the shell key bindings, as ssql -help-keybinding lists them
+	keys    string // the shell key bindings, as Ctrl-X ? lists them
 	review  bool   // a pipeline that ran is shown its output and the question once more
 	verbose bool
 }
@@ -95,7 +95,9 @@ in the working directory; use them when the question needs data.
   block, as the docs write it, e.g. ` + "`eval \"$(ssql -shell-init)\"`" + ` (double
   quotes), which turns on completion and every key binding: Ctrl-X and a
   key, e.g. Ctrl-X f completes field names from the upstream pipeline and
-  Ctrl-X ? lists the keys.
+  Ctrl-X ? lists the keys. In zsh (the default shell on a Mac) the line
+  goes in ~/.zshrc and is ` + "`eval \"$(ssql -shell-init zsh)\"`" + `; the keys
+  are the same, and Tab completes fields after a pipe too.
 `
 
 // newFAQ builds the system prompt: the tuned CLI prompt, the answer
@@ -460,12 +462,18 @@ func firstLine(s string) string {
 	return l
 }
 
-// keyBindings is the cheat-sheet's rows from `ssql -help-keybinding` (the
+// keysCmd asks ssql for Ctrl-X ?'s list the way the shell glue does:
+// `-keypress keys` answers with shell assignments, the list in
+// _ssql_show. (Until DFC176 phase 2 the list was a literal inside
+// `-help-keybinding`'s script, and this read that.)
+const keysCmd = `eval "$(ssql -keypress keys 0 '')" && printf '%s\n' "$_ssql_show"`
+
+// keyBindings is the cheat-sheet's rows from `ssql -keypress keys` (the
 // KeyBindings table, so it cannot drift from the binary).
 func keyBindings(box sandbox) (string, error) {
-	r := box.run("ssql -help-keybinding")
+	r := box.run(keysCmd)
 	if r.err != nil {
-		return "", fmt.Errorf("ssql -help-keybinding: %v: %s", r.err, r.stderr)
+		return "", fmt.Errorf("ssql -keypress keys: %v: %s", r.err, r.stderr)
 	}
 	var rows []string
 	for _, ln := range strings.Split(r.stdout, "\n") {
@@ -474,7 +482,7 @@ func keyBindings(box sandbox) (string, error) {
 		}
 	}
 	if len(rows) == 0 {
-		return "", fmt.Errorf("ssql -help-keybinding lists no keys")
+		return "", fmt.Errorf("ssql -keypress keys lists no keys")
 	}
 	return strings.Join(rows, "\n"), nil
 }
@@ -513,7 +521,7 @@ func (f *faq) checkKeys(reply string) string {
 }
 
 func (f *faq) keysFeedback(problem string) string {
-	return "That answer " + problem + ". These are all the keys ssql binds (from `ssql -help-keybinding`):\n\n" + f.keys +
+	return "That answer " + problem + ". These are all the keys ssql binds (from Ctrl-X ?'s list):\n\n" + f.keys +
 		"\n\nAnswer the visitor's question again, in the same format, naming only these keys. " +
 		"The visitor never saw the failed answer or this message: do not mention them."
 }

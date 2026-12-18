@@ -108,7 +108,8 @@ A plain terminal is all you need: a long answer opens in your pager
 matter. If not, don't bother now; nothing here needs it.)
 
 This is the most important line in the tutorial. It works in bash (the default shell on Debian, Ubuntu
-and most Linux; if `echo $SHELL` says something else, run `bash` first):
+and most Linux; in zsh, the default on a Mac, type `eval "$(ssql -shell-init zsh)"`
+instead and put that line in `~/.zshrc`; the keys below are the same):
 
 ```bash
 # codelab: skip — shell setup for your interactive session

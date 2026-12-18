@@ -72,6 +72,8 @@
    "facts": ["ssql window"]},
   {"id": "doc-pipeline-completion", "kind": "doc", "question": "In bash, is there a way of getting pipeline aware field completion",
    "facts": ["eval \"$(ssql -"]},
+  {"id": "doc-zsh-completion", "kind": "doc", "question": "I'm on a Mac with zsh, how do I get completion and the Ctrl-X keys?",
+   "facts": ["-shell-init zsh", "zshrc"]},
   {"id": "doc-go-program", "kind": "doc", "question": "Can I turn a pipeline into a Go program?",
    "facts": ["generate go"], "status": "verified",
    "note": "public, 2026-11-22: the program was compiled in the jail, which has no network, so it came back unverified"},

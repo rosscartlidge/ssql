@@ -134,7 +134,12 @@ with shell assignments the glue (`_ssql_key`, `commands/keypress_bash.go`)
 applies. For field names the answer is a command for the shell to run (the
 upstream under `SSQL_MODE=schema` into `generate schema`); its output goes
 back with `-keypress field -continue`. Every ssql key works this way, so a
-second shell (zsh) needs only glue. The paren-aware parsing underneath is in
+second shell (zsh) needs only glue (`commands/zsh_integration.go`). zsh's
+Tab is autocli's zsh script, which passes the line up to the cursor as
+`AUTOCLI_LINE`; when autocli would answer only the `Use-Ctrl-X-f`
+placeholder, `HandleLineCompletion` (`commands/tab_line.go`) answers with
+the upstream's real fields (schema mode, only if `upstreamSafeToRun`, 2 s)
+or values (`ValueSample`), else leaves the placeholder. The paren-aware parsing underneath is in
 Go (`cmd/ssql/cursor_context.go`, unit-tested in `cursor_context_test.go`):
 
 - `ssql -complete-source "<line-up-to-cursor>"` → the shell command whose

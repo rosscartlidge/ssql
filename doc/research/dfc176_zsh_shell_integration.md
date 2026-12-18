@@ -2,7 +2,7 @@
 
 Reference: DFC176
 Created: 2026-12-15
-Last modified: 2026-12-16
+Last modified: 2026-12-18
 
 [Back to Index](./README.md)
 
@@ -268,5 +268,46 @@ whatever we choose, as a doc note in `doc/install.md` and `doc/cli-shell.md`.
    (`.github/workflows/macos.yml`), added before the rest so it guards it.
 
 The phases (guard, CI, `-keypress`, autocli, `-shell-init zsh`, docs and
-a minor release) are in the plan of 2026-12-16; §8 will record what was
-built.
+a minor release) are in the plan of 2026-12-16; §8 records what was built.
+
+## 8. Built (2026-12-16 to 2026-12-18, released in v4.149.0)
+
+- **Phase 0, the guard.** `-shell-init` and every key script refuse zsh and
+  bash before 4, out loud, and bind nothing.
+- **Phase 1, the macOS CI job** (`.github/workflows/macos.yml`). Its first
+  run found that bash 5.3 lists `bind -x` bindings in a new form, so the
+  give-back of the retired keys missed them; and that Ctrl-X r timed with
+  GNU-only `date +%s%N` (now `EPOCHREALTIME`).
+- **Phase 2, `ssql -keypress ACTION POINT LINE`** (`commands/keypress.go`).
+  The answer is `$'…'` assignments both shells eval; a command to run in
+  the user's shell comes back with `-continue RC ERRFILE`. The bash scripts
+  became glue, and every bash pty test passed unedited.
+- **Phase 3, autocli v4.24.0/v4.25.0**: `-completion-script zsh`, passing
+  `AUTOCLI_LINE` (`CompletionContext.Line`), collapsing a finished `<(…)`,
+  registering through `compdef` or a one-shot precmd hook that runs
+  `compinit -i` when nothing else did.
+- **Phase 4, `ssql -shell-init zsh`** (`commands/zsh_integration.go`):
+  widgets over `-keypress`, bound from `KeyBindings` in emacs, viins and
+  vicmd. Measured, not assumed:
+  - zsh has bash's paste-after-Ctrl-X bug; `'^X^[[200~'` is bound to
+    `bracketed-paste` in every keymap;
+  - compinit binds `^Xh` and `^X?` only where they are unbound, so ours
+    survive either order and the planned re-bind hook was dead code;
+  - Debian's `/etc/zsh/zshrc` runs compinit, so tests use `zsh -d`, or a
+    missing-compinit bug passes;
+  - Ctrl-X Ctrl-E is zsh's `edit-command-line` (back to the prompt, not
+    run) and vicmd `v` stays visual mode.
+
+  Tab with the line (`commands/tab_line.go`) answers real upstream fields
+  and values where bash gets `Use-Ctrl-X-f`. Bare `ssql` gives one line per
+  shell.
+- **Phase 5, docs and the FAQ.** A zsh section in `doc/cli-shell.md`; the
+  install page, README and codelab give both lines. The FAQ's prompt names
+  the zsh line, a `doc-zsh-completion` case asks it, and the setup
+  recogniser accepts `-shell-init zsh` and `zsh` fences. Found on the way:
+  the FAQ read the key list from `-help-keybinding`'s script, which phase 2
+  emptied (it now evals `-keypress keys`), and the slim build had not
+  compiled since phase 2 (`keypress.go` used a name only `lsp.go` defined),
+  so the playground deploy failed four pushes running; `TestSlimBuildCompiles`
+  now builds both slim targets.
+

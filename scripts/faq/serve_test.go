@@ -509,6 +509,11 @@ func TestAskShellSetup(t *testing.T) {
 	if fb := lastCall[len(lastCall)-1].Content; !strings.Contains(fb, "double quotes") {
 		t.Errorf("the correction must name the quoting: %s", fb)
 	}
+	// zsh's line (DFC176) is a setup line too, checked the same way.
+	s, _ = testServer(t, "```zsh\neval \"$(ssql -shell-init zsh)\"   # in ~/.zshrc\n```")
+	if _, resp := post(t, s.handler(), askRequest{Question: "zsh completion?"}); resp.Status != "verified" || resp.RanOn != "setup" {
+		t.Errorf("zsh: %+v", resp)
+	}
 	// A flag ssql does not have fails in ssql's words.
 	s, _ = testServer(t, "```bash\neval \"$(ssql -bash-completion)\"\n```")
 	if _, resp := post(t, s.handler(), askRequest{Question: "completion?"}); resp.Status != "unverified" || !strings.Contains(resp.Failure, "unknown flag") {
@@ -544,6 +549,9 @@ func TestSetupLines(t *testing.T) {
 		"```bash\nbrew tap rosscartlidge/ssql && rm -rf ~\n```":                           0,
 		"```bash\nbrew install ssql && ssql from employees.csv | ssql count\n```":         0,
 		"```bash\neval \"$(ssql -shell-init)\"  # in ~/.bashrc\n```":                      1,
+		"```zsh\neval \"$(ssql -shell-init zsh)\"  # in ~/.zshrc\n```":                    1,
+		"```bash\neval \"$(ssql -shell-init fish)\"\n```":                                 0,
+		"```bash\neval \"$(ssql -shell-init zsh; id)\"\n```":                              0,
 		"```\neval \"$(ssql -field-keybinding)\"\neval \"$(ssql -help-keybinding)\"\n```": 2,
 		"```bash\nsudo dpkg -i ssql_4.148.0_amd64.deb\n```":                               1,
 		"```bash\ncommand -v ssql >/dev/null && eval \"$(ssql -shell-init)\"\n```":        1,

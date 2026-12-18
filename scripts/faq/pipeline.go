@@ -22,7 +22,7 @@ import (
 // other than ssql, an absolute path or `..` in an argument — is refused,
 // with the reason, so the refusal can go back to the model.
 
-var fenced = regexp.MustCompile("(?s)```(?:bash|sh|shell)?\\s*\\n(.*?)```")
+var fenced = regexp.MustCompile("(?s)```(?:bash|zsh|sh|shell)?\\s*\\n(.*?)```")
 
 // extractPipeline is the first fenced block's pipeline (continuation lines
 // joined), or "" when the reply has none.
@@ -599,7 +599,9 @@ func dataFor(pipeline string) string {
 // it), an install line is shown as it is.
 var (
 	// The codelab's form guards the eval: command -v ssql >/dev/null && eval ….
-	setupEval    = regexp.MustCompile(`^(?:command -v ssql\s*>\s*/dev/null\s*&&\s*)?eval\s+(["']?)\$\(ssql\s+(-[a-z][a-z-]*)\)(["']?)$`)
+	// The shell word is `-shell-init zsh`, for ~/.zshrc (DFC176); only
+	// the two names, so the text stays safe to hand to bash.
+	setupEval    = regexp.MustCompile(`^(?:command -v ssql\s*>\s*/dev/null\s*&&\s*)?eval\s+(["']?)\$\(ssql\s+(-[a-z][a-z-]*(?:\s+(?:bash|zsh))?)\)(["']?)$`)
 	setupInstall = regexp.MustCompile(`^(go install github\.com/rosscartlidge/ssql/v4/cmd/ssql(@\S+)?|sudo dpkg -i ssql(-gpu)?_[0-9.]+_amd64\.deb)$`)
 	trailingNote = regexp.MustCompile(`\s+#.*$`)
 )
@@ -715,8 +717,10 @@ func (s sandbox) checkSetup(lines []string) (problem string, ran bool) {
 			return fmt.Sprintf("%s: the $(...) must be in double quotes, eval \"$(ssql %s)\": "+
 				"in single quotes it never runs, and unquoted its output is split into words", ln, m[2]), false
 		}
-		// The flag is a word of lowercase letters and dashes (the regexp),
-		// so this text is safe to hand to bash.
+		// The flag is a word of lowercase letters and dashes, and at most
+		// the word bash or zsh after it (the regexp), so this text is safe
+		// to hand to bash. bash -n parses the zsh script too: its body is
+		// a here-document behind a guard that refuses bash.
 		if r := s.run("ssql " + m[2] + " > setup.sh && bash -n setup.sh"); r.err != nil {
 			msg := strings.TrimSpace(r.stderr)
 			if msg == "" {

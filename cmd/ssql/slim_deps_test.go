@@ -10,6 +10,7 @@ package main
 // it in, so the file to gate is the first line of the message.
 
 import (
+	"os"
 	"os/exec"
 	"sort"
 	"strings"
@@ -100,4 +101,31 @@ func importChain(imports map[string][]string, root, target string) []string {
 		}
 	}
 	return []string{target + " (no chain found)"}
+}
+
+// TestSlimBuildCompiles type-checks the slim build of both entry points.
+// `go list` above does not compile anything, and go vet and every other
+// test build without the tag, so a full-build-only identifier used from
+// a file both builds share (keypress.go reading lsp.go's needsShellQuote,
+// 2026-12-17) broke the playground deploy for four pushes while every
+// local gate passed. A build, not vet: vet compiles the test files too,
+// and some of those do not fit a 32-bit int.
+func TestSlimBuildCompiles(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go not on PATH")
+	}
+	for _, target := range []struct{ goos, goarch, pkg string }{
+		{"js", "wasm", "./cmd/ssql-playground"},
+		{"linux", "386", "./cmd/ssql"},
+	} {
+		t.Run(target.goos+"/"+target.pkg, func(t *testing.T) {
+			cmd := exec.Command("go", "build", "-tags", "slim", "-o", os.DevNull, target.pkg)
+			cmd.Dir = "../.."
+			cmd.Env = append(cmd.Environ(), "GOOS="+target.goos, "GOARCH="+target.goarch)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("the slim build does not compile (GOOS=%s GOARCH=%s go build -tags slim %s): %v\n%s",
+					target.goos, target.goarch, target.pkg, err, out)
+			}
+		})
+	}
 }

@@ -170,7 +170,7 @@ func keyBindingsHelpFor(shell string) string {
 		}
 		fmt.Fprintf(&b, "  %-18s %s\n", label, kb.Desc)
 	}
-	b.WriteString("\nRun 'ssql' with no arguments to see how to enable each binding.")
+	b.WriteString("\nRun 'ssql' with no arguments for the line that turns them on in bash or zsh.")
 	return b.String()
 }
 
