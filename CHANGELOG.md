@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.149.0] - 2026-12-18
+
 ### Added
 - **zsh, macOS's own shell: `eval "$(ssql -shell-init zsh)"` in `~/.zshrc`.** Tab completion and every Ctrl-X key, in emacs and vi mode, with the same keys and the same answers as bash (each key asks `ssql -keypress`, DFC176). Tab does more than in bash: zsh passes the whole line, so at a field or value slot after a pipe Tab lists the upstream's real fields and values where bash offers `Use-Ctrl-X-f` (only when every command upstream is ssql and writes nothing, within 2 seconds; otherwise Ctrl-X f still does it). It works whether `~/.zshrc` runs `compinit` before the line, after it, or not at all (a new Mac's `~/.zshrc` is empty: the script then starts it with `compinit -i`). Two differences from bash, both zsh's own conventions: the editor key is Ctrl-X Ctrl-E only (vi command mode keeps `v` for visual mode), and the edited line comes back to the prompt rather than running.
 
