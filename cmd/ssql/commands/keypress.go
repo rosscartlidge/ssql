@@ -329,8 +329,10 @@ func (k *keypress) fieldNames() keypressReply {
 	return r
 }
 
-// optimise is Ctrl-X o: the line rewritten by `generate ssql`, run by the
-// shell under SSQL_MODE=record.
+// optimise is Ctrl-X o: the line rewritten by `generate ssql -as-written`,
+// run by the shell under SSQL_MODE=record. -as-written keeps the rewrite in
+// the user's terms, as explore and serve do: without it every from gained
+// the zone it resolved (`-tz Australia/Sydney`; Peter, 2026-12-18).
 func (k *keypress) optimise() keypressReply {
 	var r keypressReply
 	if !strings.Contains(k.line, "ssql") {
@@ -338,7 +340,7 @@ func (k *keypress) optimise() keypressReply {
 	}
 	if !k.cont {
 		r.addVar("_ssql_src", k.line)
-		r.run = `(export SSQL_MODE=record; eval "$_ssql_src") 2>/dev/null | command ssql generate ssql 2>/dev/null`
+		r.run = `(export SSQL_MODE=record; eval "$_ssql_src") 2>/dev/null | command ssql generate ssql -as-written 2>/dev/null`
 		return r
 	}
 	if k.out != "" && k.out != k.line {

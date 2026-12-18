@@ -32,6 +32,7 @@ func TestOptimiseKeybinding(t *testing.T) {
 	run := func(line string) string {
 		script := fmt.Sprintf(`
 export PATH=%q:$PATH
+export TZ=Australia/Sydney
 eval "$(ssql -optimise-keybinding)" 2>/dev/null
 READLINE_LINE=%q
 READLINE_POINT=${#READLINE_LINE}
@@ -56,6 +57,17 @@ printf '%%s' "$READLINE_LINE"
 	}
 	if !strings.Contains(got, "ssql top 2") {
 		t.Errorf("sort|limit not rewritten to top:\n%s", got)
+	}
+	// The rewrite is in the user's terms (generate ssql -as-written): the
+	// zone from resolved is not written into the line, and one the user
+	// typed stays. Until 2026-12-18 Ctrl-X o added `-tz Australia/Sydney`
+	// to every from (Peter, on a Mac); explore had the fix since v4.120.2.
+	if strings.Contains(got, "-tz") {
+		t.Errorf("optimise wrote the resolved zone into the line:\n%s", got)
+	}
+	typed := "ssql from csv " + csv + " -tz UTC | ssql sort -desc salary | ssql limit 2"
+	if got := run(typed); !strings.Contains(got, "-tz UTC") || !strings.Contains(got, "ssql top 2") {
+		t.Errorf("a typed -tz must stay, and the rewrite still happen:\n%s", got)
 	}
 
 	// A non-ssql line must be left untouched (guard against eval'ing junk).

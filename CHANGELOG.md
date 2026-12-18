@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Ctrl-X o wrote the time zone into the line.** Optimising `ssql from emp.csv | …` gave `ssql from emp.csv -tz Australia/Sydney | …`: the rewrite pinned the zone `from` resolved, as the explore page's preview did until v4.120.2. The key now rewrites in your terms (`generate ssql -as-written`): a `-tz` you typed stays, and none is added. Found by Peter on a Mac; bash had it too.
+- **`group-by` with no field and no aggregate did nothing, quietly.** It printed one empty record and exited 0, and `generate go` failed with an internal message ("Subset: projection produced an empty schema"). It now refuses in every mode and says what it needs: fields to group by, an aggregate such as `-count n`, or both.
+
 ## [4.149.0] - 2026-12-18
 
 ### Added

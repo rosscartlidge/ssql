@@ -136,7 +136,7 @@ func TestKeypressOptimise(t *testing.T) {
 	}
 	line := "ssql from csv x.csv | ssql where -if a gt 1 | ssql where -if b gt 2"
 	r := keypressFor(line).optimise()
-	if varOf(r, "_ssql_src") != line || !strings.Contains(r.run, "SSQL_MODE=record") || !strings.Contains(r.run, "generate ssql") {
+	if varOf(r, "_ssql_src") != line || !strings.Contains(r.run, "SSQL_MODE=record") || !strings.Contains(r.run, "generate ssql -as-written") {
 		t.Errorf("first step: got %+v", r)
 	}
 	k := keypressFor(line)

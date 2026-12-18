@@ -1313,6 +1313,30 @@ func TestIncludeDuplicateFieldRefused(t *testing.T) {
 	}
 }
 
+// A group-by with no field and no aggregate has nothing to do and says
+// so in every lane: exec printed one empty record with exit 0, and typed
+// codegen failed with "Subset: projection produced an empty schema"
+// (Peter on a Mac, 2026-12-18: `from emp.csv | group-by`, then Ctrl-X g).
+// A field alone, or an aggregate alone, still works.
+func TestGroupByWithNothingToDoRefused(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "ssql")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	src := `printf 'a,b\n1,2\n' | SSQL_MODE=MODE ` + bin + ` from csv /dev/stdin | SSQL_MODE=MODE ` + bin + ` `
+	for _, mode := range []string{"", "record", "typed"} {
+		out, err := exec.Command("bash", "-c", strings.ReplaceAll(src+"group-by", "MODE", mode)).CombinedOutput()
+		if err == nil || !strings.Contains(string(out), "group-by: nothing to group or compute") {
+			t.Errorf("mode %q: want the refusal, got err=%v out=%s", mode, err, out)
+		}
+	}
+	for _, stage := range []string{"group-by a", "group-by -count n"} {
+		if out, err := exec.Command("bash", "-c", strings.ReplaceAll(src+stage, "MODE", "")).CombinedOutput(); err != nil {
+			t.Errorf("%s: %v\n%s", stage, err, out)
+		}
+	}
+}
+
 func TestIncludeGeneration(t *testing.T) {
 	buildCmd := exec.Command("go", "build", "-o", "/tmp/ssql_test", ".")
 	if err := buildCmd.Run(); err != nil {

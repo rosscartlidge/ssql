@@ -371,6 +371,15 @@ func RegisterGroupBy(cmd *cf.CommandBuilder) *cf.CommandBuilder {
 			// (SQL `GROUP BY ()`) — useful for `group-by -count n` to get
 			// a single total. Rollup/cube need at least one field
 			// because the grouping-set logic depends on it.
+			// With no field and no aggregate there is nothing to do: exec
+			// printed one empty record and typed codegen failed with
+			// "Subset: projection produced an empty schema" (Peter's Mac,
+			// 2026-12-18, `from emp.csv | group-by` then Ctrl-X g).
+			// Refused here, before the mode split, so every lane says so.
+			if len(groupByFields) == 0 && len(specs.aggs)+len(specs.exprs)+len(specs.streamExprs) == 0 {
+				return fmt.Errorf("group-by: nothing to group or compute: give fields to group by, an aggregate (e.g. -count n, -sum salary total), or both")
+			}
+
 			if (rollup || cube) && len(groupByFields) == 0 {
 				return fmt.Errorf("-rollup/-cube requires at least one group-by field")
 			}
