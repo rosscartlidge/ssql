@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.149.2] - 2026-12-19
+
 ### Fixed
 - **A multi-file `from` with stages carried on past a file that failed.** `ssql from csv a.csv b.csv -- where …` printed a.csv's rows and exited 0 when b.csv was missing or lacked a field the stages used. The first failing file is now the command's error, with or without `-unordered`.
 - **`generate sql` missed blank text cells.** `where -if note eq ''` found a row with an empty `note` in ssql and generated Go, and nothing in DuckDB, Postgres or DataFusion, which read an empty CSV cell as NULL; `ne x` missed it the same way. A condition now compares a CSV text column as `COALESCE(note, '')`, in `generate rust` too. A column of ISO dates or date-times, which the engines read as dates, is not covered.
