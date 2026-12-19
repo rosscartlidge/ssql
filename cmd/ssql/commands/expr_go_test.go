@@ -42,6 +42,10 @@ func TestExprToGo(t *testing.T) {
 		// §2a arithmetic and numeric promotion
 		{"int division is float", "pop / qty", "(float64(r.Pop) / float64(r.Qty))", exprGoFloat, ""},
 		{"literal division is float", "7 / 2", "(float64(7) / 2)", exprGoFloat, ""},
+		// A constant zero divisor is a Go compile error ("division by zero"),
+		// so it goes through a call Go cannot fold (TODO triage 2026-12-19).
+		{"constant zero divisor", "0.0 / 0.0", "exprfn.Div(0.0, 0.0)", exprGoFloat, exprfnImport},
+		{"field over constant zero", "pop / 0", "exprfn.Div(float64(r.Pop), 0)", exprGoFloat, exprfnImport},
 		{"float division no double wrap", "price / 2", "(price...)", exprGoFloat, ""}, // checked via prefix below
 		{"int modulo stays int", "pop % 3", "(r.Pop % 3)", exprGoInt, ""},
 		{"int add stays int", "pop + 1", "exprfn.Add(r.Pop, 1)", exprGoInt, ""}, // checked: an overflow is an error (DFC155 B)

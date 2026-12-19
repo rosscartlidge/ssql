@@ -9,6 +9,7 @@ import (
 
 	cf "github.com/rosscartlidge/autocli/v4"
 	"github.com/rosscartlidge/ssql/v4/cmd/ssql/commands"
+	"github.com/rosscartlidge/ssql/v4/cmd/ssql/lib"
 	"github.com/rosscartlidge/ssql/v4/cmd/ssql/version"
 )
 
@@ -208,10 +209,23 @@ func main() {
 	// produced a map, a reader's CellError that no command recovered) is
 	// an error to the user, not a goroutine dump — the same rule generated
 	// programs follow. SSQL_DEBUG=1 keeps the trace.
+	stamping := commands.StampsStageSchema(os.Args[1:])
+	if stamping {
+		lib.HoldLastFragment()
+	}
 	if os.Getenv("SSQL_DEBUG") == "" {
 		err = ssql.Run(func() error { return buildRootCommand().Execute(os.Args[1:]) })
 	} else {
 		err = buildRootCommand().Execute(os.Args[1:]) // a panic keeps its trace
+	}
+	if stamping {
+		stamp := stageSchema
+		if err != nil {
+			stamp = nil
+		}
+		if ferr := lib.FlushHeldFragment(stamp); ferr != nil && err == nil {
+			err = ferr
+		}
 	}
 	if err != nil {
 		if commands.ReportGenerateFailure(os.Args[1:], err) {

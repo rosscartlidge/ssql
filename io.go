@@ -41,6 +41,10 @@ type CSVConfig struct {
 	Delimiter     rune
 	Comment       rune
 	Fields        []string             // Optional: fields to write (nil = auto-detect all fields in alphabetical order)
+	// EmptyFields is the header to write when Fields is nil and no record
+	// arrives, so an empty result still names its columns. A generated
+	// record program passes the stream's header as schema mode predicts it.
+	EmptyFields []string
 	TypeOverrides map[string]FieldType // Optional: override auto-detection for specific fields
 	DefaultType   FieldType            // Optional: default type for all fields (FieldTypeAuto = auto-detect)
 	InferRows     int                  // Leading data rows sampled to infer column types (0 = DefaultInferRows)
@@ -51,6 +55,13 @@ type CSVConfig struct {
 
 // CSVConfigWithTimeFormat is the default config with an output time
 // pattern — what a generated program passes for `to csv -time-format`.
+// WithEmptyFields is c with the header to write when no record arrives
+// (generated record programs name the columns schema mode predicts).
+func (c CSVConfig) WithEmptyFields(fields ...string) CSVConfig {
+	c.EmptyFields = fields
+	return c
+}
+
 func CSVConfigWithTimeFormat(pattern string) CSVConfig {
 	c := DefaultCSVConfig()
 	c.TimeFormat = pattern
@@ -287,6 +298,9 @@ func WriteCSVToWriter(sb iter.Seq[Record], writer io.Writer, config ...CSVConfig
 			}
 		}
 		fields = order.fields
+		if len(recordsBuffer) == 0 && cfg.EmptyFields != nil {
+			fields = cfg.EmptyFields
+		}
 	}
 
 	// Write headers if enabled
@@ -1616,8 +1630,14 @@ func formatValueIn(value any, timeFormat string) string {
 	case Inet:
 		return v.String()
 	case float32:
+		if !finite(float64(v)) {
+			return "" // a non-finite number is absent, as JSON's null (DFC153)
+		}
 		return strconv.FormatFloat(float64(v), 'g', -1, 32)
 	case float64:
+		if !finite(v) {
+			return "" // a non-finite number is absent, as JSON's null (DFC153)
+		}
 		return strconv.FormatFloat(v, 'g', -1, 64)
 	case bool:
 		return strconv.FormatBool(v)

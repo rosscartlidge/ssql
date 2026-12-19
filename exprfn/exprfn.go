@@ -268,6 +268,12 @@ func CheckedMul(a, b int64) (int64, error) {
 	return int64(lo), nil
 }
 
+// Div is a / b, for a divisor generated code spells as a constant zero:
+// Go refuses `x / 0.0` at compile time ("division by zero"), where the
+// expression VM gives ±Inf or NaN. A call is not a constant, so Go
+// compiles it and IEEE division happens at run time.
+func Div(a, b float64) float64 { return a / b }
+
 // Add, Sub and Mul are the forms generated code and the aggregates call:
 // the checked operation, with an overflow raised as a panic carrying the
 // *OverflowError — the library's error channel for a data error met

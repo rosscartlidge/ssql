@@ -231,7 +231,7 @@ func typedOperand(f lib.TypedSchemaField) (exprGo, bool) {
 // lane. The string operators use forms every dialect has (strpos, left,
 // right, length); regex goes through the dialect's own spelling.
 func translateFieldCondition(a, op, b string) string {
-	qa, qb := quoteIdent(a), quoteIdent(b)
+	qa, qb := sqlCondRef(a), sqlCondRef(b)
 	switch op {
 	case "contains":
 		return fmt.Sprintf("strpos(%s, %s) > 0", qa, qb)

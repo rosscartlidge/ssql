@@ -229,7 +229,7 @@ func TestRunDocument(t *testing.T) {
 	t.Run("generate -json: the document as fragment source, no shell", func(t *testing.T) {
 		doc := write("gen2.json", `[["from","csv","-arg","inject.csv"],["where","-if","note","eq","'; DROP TABLE t; --"],["update","-set","1st","x */ y"],["to","csv"]]`)
 		sql, stderr, err := run(t, "", "generate", "sql", "-json", doc)
-		if err != nil || !strings.Contains(sql, `note = '''; DROP TABLE t; --'`) || !strings.Contains(sql, `"1st"`) {
+		if err != nil || !strings.Contains(sql, `= '''; DROP TABLE t; --'`) || !strings.Contains(sql, `"1st"`) {
 			t.Errorf("generate sql -json: %v\n%s\n%s", err, sql, stderr)
 		}
 		text, _, err := run(t, "", "generate", "ssql", "-json", doc)

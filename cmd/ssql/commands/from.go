@@ -464,12 +464,14 @@ func executeFromMultiFile(cfg multiFileConfig, format string, readFile fileReade
 		schema.AddField(cfg.sourceField, lib.TypeString)
 	}
 
-	// Concatenate records from all files, lazily
+	// Concatenate records from all files, lazily. A file that will not open
+	// now (it did when its header was read) fails the command.
+	var openErr error
 	records := func(yield func(ssql.Record) bool) {
 		for i, f := range cfg.files {
 			file, err := os.Open(f)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error opening %s: %v\n", f, err)
+				openErr = fmt.Errorf("opening %s: %w", f, err)
 				return
 			}
 			for r := range projectSourceColumns(readFile(file), cfg.columns) {
@@ -489,7 +491,10 @@ func executeFromMultiFile(cfg multiFileConfig, format string, readFile fileReade
 		// the header from the first file, and no rows (DFC170 §2.4)
 		return lib.WriteJSONLWithSchema(os.Stdout, schema, func(func(ssql.Record) bool) {})
 	}
-	return lib.WriteJSONLWithSchema(os.Stdout, schema, records)
+	if err := lib.WriteJSONLWithSchema(os.Stdout, schema, records); err != nil {
+		return err
+	}
+	return openErr
 }
 
 // executeFromMultiFilePushdown runs a sub-pipeline per file in parallel and merges results.
@@ -523,7 +528,7 @@ func executeFromMultiFilePushdown(files []string, format string, sourceField str
 // schema mode and writes a header and no rows, which the row-merging path
 // dropped, and the stage wrote no schema at all (DFC170 §2.4).
 func schemaModePushdown(selfBin, file, format, sourceField string, pipelineGroups [][]string) error {
-	proc := exec.Command("bash", "-c", ssql.BuildRemoteCommand(selfBin, file, format, pipelineGroups))
+	proc := exec.Command("bash", "-c", pushdownScript(selfBin, file, format, pipelineGroups))
 	proc.Stderr = os.Stderr
 	out, err := proc.Output()
 	if err != nil {
@@ -566,12 +571,15 @@ func executeMultiFilePushdownOrdered(selfBin string, files []string, format, sou
 		}(i, file)
 	}
 
+	// A file whose stages failed fails the command (fail loudly): its
+	// child's error is already on stderr, and the rows stop at that file.
+	var failed error
 	records := func(yield func(ssql.Record) bool) {
 		for i := range files {
 			res := <-results[i]
 			if res.err != nil {
-				fmt.Fprintf(os.Stderr, "file %s: %v\n", files[i], res.err)
-				continue
+				failed = fmt.Errorf("from: file %s: %w", files[i], res.err)
+				return
 			}
 			for _, r := range res.records {
 				if !yield(r) {
@@ -583,6 +591,9 @@ func executeMultiFilePushdownOrdered(selfBin string, files []string, format, sou
 
 	err := writeWithInferredSchema(records)
 	wg.Wait()
+	if failed != nil {
+		return failed
+	}
 	return err
 }
 
@@ -593,6 +604,8 @@ func executeMultiFilePushdownUnordered(selfBin string, files []string, format, s
 
 	sem := make(chan struct{}, maxWorkers)
 	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var failed error // the first file whose stages failed (fail loudly)
 
 	for _, file := range files {
 		wg.Add(1)
@@ -603,7 +616,11 @@ func executeMultiFilePushdownUnordered(selfBin string, files []string, format, s
 
 			recs, err := runFilePushdown(selfBin, f, format, sourceField, pipelineGroups)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "file %s: %v\n", f, err)
+				mu.Lock()
+				if failed == nil {
+					failed = fmt.Errorf("from: file %s: %w", f, err)
+				}
+				mu.Unlock()
 				return
 			}
 			for _, r := range recs {
@@ -626,13 +643,25 @@ func executeMultiFilePushdownUnordered(selfBin string, files []string, format, s
 		}
 	}
 
-	return writeWithInferredSchema(records)
+	err := writeWithInferredSchema(records)
+	mu.Lock()
+	defer mu.Unlock()
+	if failed != nil {
+		return failed
+	}
+	return err
+}
+
+// pushdownScript is one file's pushed-down pipeline for a local bash. With
+// pipefail, because the source is the first stage: a file that will not
+// open failed only `from`, and the pipeline's status was the last stage's 0.
+func pushdownScript(selfBin, file, format string, pipelineGroups [][]string) string {
+	return "set -o pipefail; " + ssql.BuildRemoteCommand(selfBin, file, format, pipelineGroups)
 }
 
 // runFilePushdown executes a pushdown pipeline on a single file and returns all records.
 func runFilePushdown(selfBin, file, format, sourceField string, pipelineGroups [][]string) ([]ssql.Record, error) {
-	cmd := ssql.BuildRemoteCommand(selfBin, file, format, pipelineGroups)
-	proc := exec.Command("bash", "-c", cmd)
+	proc := exec.Command("bash", "-c", pushdownScript(selfBin, file, format, pipelineGroups))
 	proc.Stderr = os.Stderr
 
 	stdout, err := proc.StdoutPipe()

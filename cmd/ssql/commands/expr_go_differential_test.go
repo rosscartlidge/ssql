@@ -36,6 +36,7 @@ func TestExprGoDifferential(t *testing.T) {
 		// §2a arithmetic and promotion — division is the headline
 		"pop / qty", // includes a divide-by-zero row: both paths must give +Inf
 		"7 / 2",
+		"0.0 / 0.0", "pop / 0", "price / 0.0", "1 / 0", // a constant zero divisor: NaN and ±Inf, not a compile error
 		"pop % 3",
 		"pop + 1",
 		"pop - qty",

@@ -2606,14 +2606,23 @@ var equivCases = []EquivCase{
 		Name:     "blank_column_where_and_fill",
 		Pipeline: `{{.bin}} from csv {{.data}}/blank_col.csv | {{.bin}} where -if note eq '' -if g eq a + -if id eq 4 | {{.bin}} fill -default note none | {{.bin}} include id note`,
 		Golden:   []map[string]any{{"id": 1, "note": "none"}, {"id": 2, "note": "none"}, {"id": 4, "note": "none"}},
-		Skip:     equivNoSQL("an empty text cell is NULL in SQL, so eq '' does not match it (DFC124 §2; TODO)"),
 	},
 	{
 		Name:     "blank_column_kept_as_empty_string",
 		Pipeline: `{{.bin}} from csv {{.data}}/blank_col.csv | {{.bin}} where -if note ne x | {{.bin}} sort note id | {{.bin}} include id note`,
 		Ordered:  true,
 		Golden:   []map[string]any{{"id": 1, "note": ""}, {"id": 2, "note": ""}, {"id": 3, "note": ""}, {"id": 4, "note": ""}},
-		Skip:     equivNoSQL("an empty text cell is NULL in SQL, so ne x does not match it (DFC124 §2; TODO)"),
+		// The filter agrees in SQL since 2026-12-19; the output does not: a
+		// blank text cell prints as "" in exec and as NULL (no key) in SQL.
+		// The same empty cell in a CSV; blank_column_ne_counts pins the filter.
+		Skip: equivNoSQL("a blank text cell prints NULL in SQL, \"\" in exec (DFC124 §2): display only"),
+	},
+	{
+		// A blank text cell is "" to ssql, so `ne x` matches it; SQL reads
+		// NULL and compares COALESCE(note, '') (TODO triage 2026-12-19).
+		Name:     "blank_column_ne_counts",
+		Pipeline: `{{.bin}} from csv {{.data}}/blank_col.csv | {{.bin}} where -if note ne x + -if note startswith q | {{.bin}} group-by g -count n`,
+		Golden:   []map[string]any{{"g": "a", "n": 2}, {"g": "b", "n": 2}},
 	},
 	{
 		// …and an aggregate skips a blank text value as missing, as exec

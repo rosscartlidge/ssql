@@ -551,6 +551,7 @@ func assembleQuery(input io.Reader) (*sqlQuery, error) {
 	sqlZone, sqlNeedsZone = ssql.StreamZoneName(), false // the from stage's -tz replaces the fallback
 	sqlOrder = sqlOrderState{}
 	sqlTextTimeColumns = map[string]bool{}
+	sqlBlankText = map[string]bool{}
 
 	// Collect func fragments (subprocess sources for joins) and build subqueries
 	var funcFrags []*lib.CodeFragment
@@ -1297,24 +1298,25 @@ func sqlNot(cond string) string {
 
 func translateCondition(field, op, value string) string {
 	sqlOp := sqlOperator(op)
+	col := sqlCondRef(field)
 	if sqlOp == "LIKE" {
 		// contains, startswith, endswith
 		switch op {
 		case "contains":
-			return fmt.Sprintf("%s LIKE '%%%s%%' ESCAPE '\\'", quoteIdent(field), escapeLike(value))
+			return fmt.Sprintf("%s LIKE '%%%s%%' ESCAPE '\\'", col, escapeLike(value))
 		case "startswith":
-			return fmt.Sprintf("%s LIKE '%s%%' ESCAPE '\\'", quoteIdent(field), escapeLike(value))
+			return fmt.Sprintf("%s LIKE '%s%%' ESCAPE '\\'", col, escapeLike(value))
 		case "endswith":
-			return fmt.Sprintf("%s LIKE '%%%s' ESCAPE '\\'", quoteIdent(field), escapeLike(value))
+			return fmt.Sprintf("%s LIKE '%%%s' ESCAPE '\\'", col, escapeLike(value))
 		}
 	}
 	if op == "regex" {
-		return sqlRegexMatch(quoteIdent(field), "'"+escapeSQL(value)+"'")
+		return sqlRegexMatch(col, "'"+escapeSQL(value)+"'")
 	}
 	if sqlColumnKinds[field] == "inet" {
 		return sqlInetRange(fmt.Sprintf("%s %s %s", quoteIdent(field), sqlOp, sqlLiteralFor(field, value)), sqlOp)
 	}
-	return fmt.Sprintf("%s %s %s", quoteIdent(field), sqlOp, sqlLiteralFor(field, value))
+	return fmt.Sprintf("%s %s %s", col, sqlOp, sqlLiteralFor(field, value))
 }
 
 // sqlLiteralFor renders a value token for comparison with, or assignment

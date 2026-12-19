@@ -616,11 +616,19 @@ func encoderFor(t reflect.Type, off uintptr, timeFormat string) (fieldEncoder, e
 		}, nil
 	case reflect.Float64:
 		return func(p unsafe.Pointer) string {
-			return strconv.FormatFloat(*(*float64)(unsafe.Add(p, off)), 'f', -1, 64)
+			v := *(*float64)(unsafe.Add(p, off))
+			if v-v != 0 { // ±Inf or NaN: absent, an empty cell, as JSON's null (DFC153)
+				return ""
+			}
+			return strconv.FormatFloat(v, 'f', -1, 64)
 		}, nil
 	case reflect.Float32:
 		return func(p unsafe.Pointer) string {
-			return strconv.FormatFloat(float64(*(*float32)(unsafe.Add(p, off))), 'f', -1, 32)
+			v := float64(*(*float32)(unsafe.Add(p, off)))
+			if v-v != 0 { // ±Inf or NaN: absent (DFC153)
+				return ""
+			}
+			return strconv.FormatFloat(v, 'f', -1, 32)
 		}, nil
 	case reflect.Bool:
 		return func(p unsafe.Pointer) string {

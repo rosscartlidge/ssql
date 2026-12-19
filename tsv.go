@@ -190,6 +190,10 @@ type TSVConfig struct {
 	// even when there are no rows (`to tsv` passes the stream's _schema
 	// fields); nil takes the columns from the first record.
 	Fields []string
+	// EmptyFields is the header to write when Fields is nil and no record
+	// arrives (a generated record program passes the header schema mode
+	// predicts).
+	EmptyFields []string
 }
 
 // TSVCellError reports a value a TSV file cannot hold: one with the
@@ -292,6 +296,10 @@ func WriteTSVOptsToWriter(records iter.Seq[Record], w io.Writer, cfg TSVConfig) 
 			return err
 		}
 	}
+	if !headerWritten && cfg.EmptyFields != nil {
+		fields = cfg.EmptyFields
+		return writeHeader()
+	}
 
 	return nil
 }
@@ -310,6 +318,9 @@ func formatTSVValue(v any, timeFormat string) string {
 	case Decimal:
 		return val.String()
 	case float64:
+		if !finite(val) {
+			return "" // a non-finite number is absent, as JSON's null (DFC153)
+		}
 		// Use minimal precision that preserves the value
 		return strconv.FormatFloat(val, 'f', -1, 64)
 	case bool:
@@ -339,3 +350,8 @@ func ExtractFieldsFromTSV(filename string) ([]string, error) {
 	sep := DetectTSVSeparator(header)
 	return strings.Split(header, string(sep)), nil
 }
+
+// finite reports whether f is a number a sink writes: ±Inf and NaN are
+// absent in every lane (DFC153), an empty cell in CSV and TSV and null in
+// JSON.
+func finite(f float64) bool { return f-f == 0 }

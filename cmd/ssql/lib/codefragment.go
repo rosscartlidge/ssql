@@ -138,6 +138,13 @@ type CodeFragment struct {
 	// "schema unknown, fall back to alphabetical."
 	OutputRecordFields []string `json:"output_record_fields,omitempty"`
 
+	// OutputSchema is the stage's output header as its own schema mode
+	// answers it (the object of the `_schema` line), stamped in record-mode
+	// generation by a second, in-process run of the stage on its upstream's
+	// header (HoldLastFragment, FlushHeldFragment). nil is unknown. A
+	// record sink names its columns from it when no row arrives.
+	OutputSchema json.RawMessage `json:"output_schema,omitempty"`
+
 	// Capabilities describes what this fragment expects from its
 	// upstream and what it produces. Used by the typed-mode planner
 	// (cmd/ssql/lib/planner) to decide where to insert Stream.Serial()
@@ -307,6 +314,10 @@ func ReadAllCodeFragments() ([]*CodeFragment, error) {
 	if err != nil {
 		return nil, err
 	}
+	readUpstream = true
+	if n := len(fragments); n > 0 {
+		upstreamLast = fragments[n-1]
+	}
 	if n := len(fragments); n > 0 && fragments[n-1].Type == "final" {
 		return nil, &SinkFollowed{Sink: fragments[n-1]}
 	}
@@ -365,11 +376,74 @@ func ReadCodeFragmentsFromFile(filename string) ([]*CodeFragment, error) {
 
 // WriteCodeFragment writes a code fragment to stdout as JSONL
 func WriteCodeFragment(frag *CodeFragment) error {
-	encoder := json.NewEncoder(os.Stdout)
-	if err := encoder.Encode(frag); err != nil {
+	if holdLast && frag.Type != "error" {
+		prev := held
+		held = frag
+		if prev == nil {
+			return nil
+		}
+		frag = prev
+	} else if err := flushHeld(); err != nil { // an error goes out now, after what came before it
+		return err
+	}
+	return encodeFragment(frag)
+}
+
+func encodeFragment(frag *CodeFragment) error {
+	if err := json.NewEncoder(os.Stdout).Encode(frag); err != nil {
 		return fmt.Errorf("encoding code fragment: %w", err)
 	}
 	return nil
+}
+
+// Record-mode generation holds back the stage's last fragment, its own,
+// until the command has returned, so main can stamp OutputSchema on it
+// (a record program has no header of its own, and a result with no rows
+// wrote none: TODO triage 2026-12-19, item 3). An error fragment is never
+// held: it flushes what came before and goes out at once, since
+// WriteErrorAndExit exits straight after it.
+var (
+	holdLast     bool
+	held         *CodeFragment
+	readUpstream bool          // the stage read a fragment stream (it is not a source)
+	upstreamLast *CodeFragment // that stream's last fragment, nil when it was empty
+)
+
+// HoldLastFragment turns holding on, before the command runs.
+func HoldLastFragment() { holdLast = true }
+
+// FlushHeldFragment writes the held fragment. When stamp is non-nil and
+// the fragment is a stage's (not a sink, an error or a function), stamp
+// gets the upstream's last fragment and whether the stage read one at all,
+// and its answer becomes OutputSchema.
+func FlushHeldFragment(stamp func(upstream *CodeFragment, readUpstream bool) json.RawMessage) error {
+	if held != nil && stamp != nil && (held.Type == "init" || held.Type == "stmt") {
+		held.OutputSchema = stamp(upstreamLast, readUpstream)
+	}
+	return flushHeld()
+}
+
+func flushHeld() error {
+	if held == nil {
+		return nil
+	}
+	f := held
+	held = nil
+	return encodeFragment(f)
+}
+
+// SchemaFields is the column list of f's OutputSchema, nil when unknown.
+func (f *CodeFragment) SchemaFields() []string {
+	if f == nil || f.OutputSchema == nil {
+		return nil
+	}
+	var s struct {
+		Fields []string `json:"fields"`
+	}
+	if json.Unmarshal(f.OutputSchema, &s) != nil {
+		return nil
+	}
+	return s.Fields
 }
 
 // NewInitFragment creates the first fragment in a pipeline (e.g., from)

@@ -123,6 +123,23 @@ func renderZonePrologue(sb *strings.Builder) {
 	}
 }
 
+// sqlBlankText names the text columns a CSV/TSV source supplies. A blank
+// cell in one is "" to ssql (DFC124 §2) and NULL to every SQL engine's
+// CSV reader, so a comparison reads it through sqlCondRef. A JSON source
+// is not seeded: its NULL is an absent value, which no condition matches.
+var sqlBlankText = map[string]bool{}
+
+// sqlCondRef is a column as a where condition reads it: a blank-able text
+// column as COALESCE(col, ''), so `eq ''` and `ne x` match a blank cell as
+// exec does (TODO triage 2026-12-19, item 2); aggregates still read the
+// bare column, whose NULL they skip, as exec skips "".
+func sqlCondRef(field string) string {
+	if sqlBlankText[field] {
+		return "COALESCE(" + quoteIdent(field) + ", '')"
+	}
+	return quoteIdent(field)
+}
+
 // seedColumnKinds samples a delimited source (the Postgres prologue's
 // sampler — the same int → float → bool → text reading the CSV reader
 // does) into sqlColumnKinds.
@@ -140,6 +157,7 @@ func seedColumnKinds(path string, delim rune) {
 			sqlColumnKinds[c] = "bool"
 		default: // TEXT, and DATE — a date is text to ssql until it is cast
 			sqlColumnKinds[c] = "string"
+			sqlBlankText[c] = true
 		}
 	}
 }

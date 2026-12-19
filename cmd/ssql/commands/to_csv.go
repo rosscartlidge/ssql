@@ -2,6 +2,7 @@ package commands
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	cf "github.com/rosscartlidge/autocli/v4"
@@ -153,7 +154,9 @@ func generateToCSVCode(filename string, sidecar bool, timeFormat string) error {
 	var inputVar string
 	var prevSchema *lib.TypedSchema
 	var prevIsStream bool
+	var emptyFields []string // the header for a result with no rows (record mode)
 	if len(fragments) > 0 {
+		emptyFields = fragments[len(fragments)-1].SchemaFields()
 		inputVar = fragments[len(fragments)-1].Var
 		prevSchema = fragments[len(fragments)-1].OutputTypedSchema
 		prevIsStream = fragments[len(fragments)-1].IsStream
@@ -246,6 +249,15 @@ func generateToCSVCode(filename string, sidecar bool, timeFormat string) error {
 	// created exited 0 with nothing written (DFC142 step 0; the typed
 	// emissions above always checked).
 	imports = append(imports, "fmt", "os")
+	if len(emptyFields) > 0 {
+		// The columns the upstream's schema mode predicts, written when no
+		// row arrives (a record program has no header of its own).
+		base := "ssql.DefaultCSVConfig()"
+		if timeFormat != "" {
+			base = fmt.Sprintf("ssql.CSVConfigWithTimeFormat(%q)", timeFormat)
+		}
+		recordCfg = ", " + base + ".WithEmptyFields(" + goStringArgs(emptyFields) + ")"
+	}
 	if filename == "" {
 		code = fmt.Sprintf(`if err := ssql.WriteCSVToWriter(%s, os.Stdout%s); err != nil {
 		fmt.Fprintf(os.Stderr, "write: %%v\n", err)
@@ -270,4 +282,13 @@ func generateToCSVCode(filename string, sidecar bool, timeFormat string) error {
 	stampSinkFile(frag, filename, map[string]any{"sidecar": sidecar, "time_format": timeFormat})
 	frag.Params = params
 	return lib.WriteCodeFragment(frag)
+}
+
+// goStringArgs renders names as Go string literals for a variadic call.
+func goStringArgs(names []string) string {
+	q := make([]string, len(names))
+	for i, n := range names {
+		q[i] = strconv.Quote(n)
+	}
+	return strings.Join(q, ", ")
 }

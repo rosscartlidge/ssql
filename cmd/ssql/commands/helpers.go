@@ -468,6 +468,27 @@ func shouldGenerate(flagValue bool) bool {
 		envValue == "typed" || envValue == "parallel"
 }
 
+// StampsStageSchema reports whether this invocation is a stage in
+// record-mode generation whose fragment gets OutputSchema (lib.
+// HoldLastFragment): typed mode carries typed schemas instead, generate
+// writes code rather than fragments, and a source that would reach another
+// machine is not run a second time (TODO triage 2026-12-19, item 3).
+func StampsStageSchema(args []string) bool {
+	if len(args) == 0 || typedMode() || !shouldGenerate(len(lib.StripGenerateFlag(args)) != len(args)) {
+		return false
+	}
+	switch args[0] {
+	case "generate", "run", "serve", "lsp", "catalog":
+		return false
+	}
+	for _, a := range args {
+		if a == "ssh" || a == "catalog" || strings.Contains(a, "://") {
+			return false
+		}
+	}
+	return true
+}
+
 // ReportGenerateFailure writes an error fragment when a command fails in
 // generate mode, whatever failed: the grammar refusing an argument
 // before the handler ran, or the handler itself. Without it the stage

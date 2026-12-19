@@ -1166,7 +1166,11 @@ engine has no form for is refused with a message naming it rather than
 translated approximately. That includes row order: `-first`, `-last`,
 `-collect`, `-string-agg`, `limit` and `offset` read their input's order, which
 ssql and generated Go keep but an engine promises only in part. A `sort`
-says which order and translates everywhere; DuckDB also documents the order
+says which order and translates everywhere, with one difference: ssql's sort
+is stable, so rows with the same key keep their file order, and an engine's
+is not, so `sort dept | limit 1` or `sort dept | group-by -first` may pick
+a different one of the tied rows. Sort on enough fields to make the key
+unique (end with an id) when the choice matters. DuckDB also documents the order
 through a single source, and anything else is refused with the reason. The same equivalence gate runs the generated
 SQL on all three engines when they are available
 ([DFC132 §4](research/dfc132_rust_target_datafusion.md)):

@@ -177,3 +177,31 @@ func TestSchemaModeTypesAndData(t *testing.T) {
 func shellQuoteForTest(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'"
 }
+
+// TestSchemaModeUndeterminedSideInput: a side input in a <( … ) whose
+// columns schema mode cannot know (a pivot's come from the data) writes no
+// header. The stage reading it cannot tell that from a stage that failed,
+// so it refuses, but it said only "a stage inside it failed", wrong advice
+// the FAQ pre-flight and Ctrl-X f passed on (TODO triage 2026-12-19, item 5).
+func TestSchemaModeUndeterminedSideInput(t *testing.T) {
+	bin := corpusBin(t)
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"l.csv": "k,w\n1,p\n",
+		"r.csv": "k,v\n1,a\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pivot := `<(` + bin + ` from r.csv | ` + bin + ` pivot -row k -col v -val v)`
+	for _, stage := range []string{
+		"join " + pivot + " -on k k",
+		"union -file " + pivot,
+	} {
+		out, err := joinPushdownRun(t, dir, "export SSQL_MODE=schema; "+bin+" from l.csv | "+bin+" "+stage)
+		if err == nil || !strings.Contains(out, "depend on the data (pivot)") {
+			t.Errorf("%s: want a refusal naming the pivot case, got err=%v:\n%s", stage, err, out)
+		}
+	}
+}

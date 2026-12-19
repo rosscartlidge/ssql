@@ -120,7 +120,7 @@ func generateToTSVCode(filename string, sep rune, timeFormat string) error {
 	}
 
 	var inputVar string
-	var fields []string
+	var fields, emptyFields []string
 	if len(fragments) > 0 {
 		last := fragments[len(fragments)-1]
 		inputVar = last.Var
@@ -134,6 +134,9 @@ func generateToTSVCode(filename string, sep rune, timeFormat string) error {
 			}
 		} else {
 			fields = last.OutputRecordFields
+			if len(fields) == 0 {
+				emptyFields = last.SchemaFields() // schema mode's header, for no rows
+			}
 		}
 	} else {
 		inputVar = "records"
@@ -150,6 +153,8 @@ func generateToTSVCode(filename string, sep rune, timeFormat string) error {
 	cfg := fmt.Sprintf("ssql.TSVConfig{Separator: %q, TimeFormat: %q}", sep, timeFormat)
 	if len(fields) > 0 {
 		cfg = fmt.Sprintf("ssql.TSVConfig{Separator: %q, TimeFormat: %q, Fields: %#v}", sep, timeFormat, fields)
+	} else if len(emptyFields) > 0 {
+		cfg = fmt.Sprintf("ssql.TSVConfig{Separator: %q, TimeFormat: %q, EmptyFields: %#v}", sep, timeFormat, emptyFields)
 	}
 	if filename == "" {
 		code = fmt.Sprintf(`if err := ssql.WriteTSVOptsToWriter(%s, os.Stdout, %s); err != nil {

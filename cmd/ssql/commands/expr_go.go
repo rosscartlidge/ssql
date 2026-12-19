@@ -450,6 +450,12 @@ func mergeMeta(parent exprGo, children ...exprGo) exprGo {
 	return parent
 }
 
+// isZeroLiteral reports whether a literal's Go source is the number zero.
+func isZeroLiteral(src string) bool {
+	f, err := strconv.ParseFloat(src, 64)
+	return err == nil && f == 0
+}
+
 // asFloat renders v in a float64 context. Int literals stay bare (Go untyped
 // constants adapt — `r.Price > 15` beats `r.Price > float64(15)`); other int
 // expressions get an explicit conversion.
@@ -649,6 +655,12 @@ func (e *exprGoEnv) binaryOperator(op string, left, right exprGo) (exprGo, error
 			// or the emission is Go integer division again (an int128 side
 			// is already a .Float64() call).
 			ls = "float64(" + left.Src + ")"
+		}
+		if right.lit && isZeroLiteral(right.Src) {
+			// Go refuses a constant zero divisor at compile time; the VM gives
+			// ±Inf or NaN. exprfn.Div is a call, so Go cannot fold it.
+			res := exprGo{Src: "exprfn.Div(" + ls + ", " + rs + ")", Type: exprGoFloat, Imports: []string{exprfnImport}}
+			return mergeMeta(res, left, right), nil
 		}
 		return mergeMeta(exprGo{Src: "(" + ls + " / " + rs + ")", Type: exprGoFloat}, left, right), nil
 	case "%":

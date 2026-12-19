@@ -572,12 +572,18 @@ type DisplayOptions struct {
 }
 func DisplayTableOpts(w io.Writer, records iter.Seq[Record], o DisplayOptions)
 func WriteMarkdownOpts(w io.Writer, records iter.Seq[Record], o DisplayOptions) error
-type TSVConfig struct { Separator rune; TimeFormat string; Fields []string } // Fields: the header even for no rows
+type TSVConfig struct { Separator rune; TimeFormat string; Fields, EmptyFields []string } // Fields: the header even for no rows; EmptyFields: the header only when no row arrives
 func WriteTSVOpts(records iter.Seq[Record], filename string, cfg TSVConfig) error
 func WriteTSVOptsToWriter(records iter.Seq[Record], w io.Writer, cfg TSVConfig) error
 func TSVCellError(column, value string, sep rune) error // nil, or the error for a value holding sep or a line break
 func CSVConfigWithTimeFormat(pattern string) CSVConfig
+func (c CSVConfig) WithEmptyFields(fields ...string) CSVConfig // the header to write when no record arrives (CSVConfig.EmptyFields)
 ```
+
+A record has no header of its own, so the CSV writer takes its columns
+from the rows; with none it would write an empty line. `EmptyFields`
+names the columns for that case. Generated record programs pass the
+header the pipeline's schema mode predicts.
 
 TSV has no quoting, so the TSV writers (and `typed.WriteDelim`) refuse a
 value or column name holding the separator or a line break with

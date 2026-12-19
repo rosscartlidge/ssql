@@ -192,8 +192,19 @@ func auxTypeString(v any) string {
 // or it ends in a `to` stage that writes plain rows. The FAQ's model,
 // told to wrap `<(… | ssql to jsonl)` in `from jsonl /dev/fd/63`
 // (2026-12-08), added a `from csv` inside it instead and never recovered.
+//
+// In schema mode an empty <( … ) is also what a stage whose columns come
+// from the data (a pivot) writes. It still refuses: the reader cannot see
+// the <( … )'s exit status, so it cannot tell that from a failure, and
+// TestSchemaModeRejectsUnknownFields holds schema mode to exec's refusals.
+// The message names both (TODO triage 2026-12-19, item 5).
 func noSchemaHeader(what, file string) error {
-	if strings.HasPrefix(file, "/dev/fd/") || strings.HasPrefix(file, "/proc/self/fd/") {
+	procsub := strings.HasPrefix(file, "/dev/fd/") || strings.HasPrefix(file, "/proc/self/fd/")
+	if procsub && schemaMode() {
+		return fmt.Errorf("%s %s, a <( … ), wrote no _schema line in schema mode: a stage inside it failed (its error is above), "+
+			"or its columns depend on the data (pivot), which schema mode cannot predict without running it", what, file)
+	}
+	if procsub {
 		return fmt.Errorf("%s %s, a <( … ), wrote no _schema line: a stage inside it failed (its error is above), "+
 			"or it ends in a `to` stage such as `to jsonl`, which writes plain rows. End the <( … ) at the stage before the `to`: "+
 			"every ssql stage writes the stream the next one reads", what, file)

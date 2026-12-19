@@ -2,11 +2,90 @@
 
 Reference: DFC068
 Created: 2026-03-21
-Last modified: 2026-12-18
+Last modified: 2026-12-19
 
 [Back to Index](./README.md)
 
 Tracked issues and feature gaps discovered during development.
+
+## Before new users: the bug triage of 2026-12-19
+
+Ross (2026-12-19) agreed the next direction is users, not features: clear
+the bugs a newcomer could hit, widen the friends test, narrow the story,
+then post. Of the 95 open items below, these are the bugs, each reproduced
+against v4.149.1 (except 6 and 8). Everything else open in this file is
+**Later**: features, performance, parked work and harness follow-ups, not
+something a newcomer trips over. The entries further down hold the detail.
+
+Fix first (one patch release):
+
+- [x] 1. A multi-file `from csv a b -- STAGES` carries on past a failing
+  file (a missing file, an unknown field): the good file's rows, exit 0.
+  FIXED 2026-12-19: the first failing file is the command's error (ordered
+  and `-unordered`); each child runs with pipefail, since a missing file
+  failed only `from` and the child's status was the last stage's 0
+  (`TestMultiFilePushdownFailsLoudly`). Follow-up: the ssh, catalog and
+  merge pushdowns build the same pipeline for a REMOTE shell with no
+  pipefail, so a missing remote file probably exits 0 too; test on the rig
+  (the remote shell may not be bash).
+- [x] 2. An empty text cell: `where -if s eq ''` matches it in exec and Go,
+  nothing in `generate sql` (DuckDB reads NULL). FIXED 2026-12-19: a
+  condition compares a CSV/TSV text column as `COALESCE(col, '')`
+  (`sqlCondRef`); aggregates still read the bare column, whose NULL they
+  skip as exec skips "". Equivalence `blank_column_where_and_fill` and the
+  new `blank_column_ne_counts` run every SQL lane. Still open (display
+  only): the blank prints as NULL in SQL's JSONL, "" in exec's.
+- [x] 3. A generated record program writes no header for no rows (`to csv`
+  writes one empty line; exec writes `a,b`). FIXED 2026-12-19: in
+  record-mode generation main holds back the stage's own fragment, runs the
+  same command line again IN-PROCESS in schema mode on the upstream
+  fragment's header, and stamps the answer as `output_schema`
+  (`cmd/ssql/stage_schema.go`, `lib.HoldLastFragment`); `to csv`/`to tsv`
+  pass it as `EmptyFields`, the header written only when no row arrives.
+  Measured first (Ross asked): a process per stage cost +66 ms on a
+  5-stage `generate go` (13 ms of start each, serial along the pipe);
+  in-process +4.6 ms (25.9 → 30.5 ms); the full suite 726 → 729 s.
+  `TestRecordProgramWritesTheHeaderForNoRows`. Still unknown: a join or
+  union on a `<( … )` (generation has read the pipe by then), remote
+  sources (not run twice), and the other record sinks (table, markdown).
+- [ ] 4. A flag VALUE spelled `-generate` or `-g` is dropped from the
+  recorded command: `generate ssql` prints `where -if name eq` and
+  `generate sql` refuses ("incomplete -if condition"); exec and
+  `generate go` are right. (The triage first read
+  `-if name eq -arg -generate` as exec misbehaving; it is the value `-arg`
+  then the flag, because `-arg` is no escape in a value position, the
+  autocli item below.) The fix needs autocli to report which tokens it read
+  as flags, so it goes with that item in one autocli release.
+- [x] 5. A join whose `<( … )` right side is undetermined in schema mode
+  (a pivot) says "a stage inside it failed"; it should answer unknown.
+  FIXED 2026-12-19 as a message, not an answer: answering unknown also
+  silenced a stage that FAILED inside the <( … ) (the reader cannot see its
+  exit status), which `TestSchemaModeRejectsUnknownFields` caught. It
+  refuses and names both causes, for join, union, merge, set ops and
+  traverse (`noSchemaHeader`; `TestSchemaModeUndeterminedSideInput`).
+- [x] 6. A sort key with ties in SQL answers any tied row for `limit` and
+  `-first`, and neither the docs nor a message say so. DOCUMENTED
+  2026-12-19 in the codelab's `generate sql` section (end the key with an
+  id).
+- [x] 7. Typed: a constant `0.0 / 0.0` is a Go compile error. FIXED
+  2026-12-19: a constant zero divisor goes through `exprfn.Div`. It found
+  a wider one, also fixed: a generated program's CSV and TSV writers
+  printed `+Inf`/`NaN` where exec writes an empty cell (a non-finite
+  number is absent in every lane; JSON already wrote null) —
+  `TestNonFiniteIsAnEmptyCellInEveryLane`.
+
+Then, on the FAQ only (restage separately):
+
+- [ ] 8. A `#s=` share link inflates without a cap; a visitor's files are
+  written before the queue and rate-limit checks; docsearch splits a
+  file at a `#` comment inside a fenced block.
+
+Document as known limitations (loud already, or by design): cast float →
+int truncates; a typed all-blank text group gives `""`; extract, unpivot
+and union after a parallel stage print in fan-in order; float spelling
+differs between writers; the DataFusion lane gaps and the Rust refusals
+(but refuse an int128 too wide for Rust's reader with the reason, rather
+than "parse decimal overflow"); `serve -dir` is not a sandbox.
 
 ## Schema mode (DFC170)
 
@@ -52,16 +131,16 @@ TestSchemaOpsShadowSchemaMode) hold what is fixed.
 - [ ] explode's element type is "any" in schema mode (it needs a row).
 - [ ] `convolve -same` / `correlate -same` keep the input rows, so schema
   mode answers "unknown" for them.
-- [ ] Multi-file pushdown (`from csv a b -- STAGES`) reports a failing
+- [x] (FIXED 2026-12-19, triage item 1) Multi-file pushdown (`from csv a b -- STAGES`) reports a failing
   file on stderr and carries on, exit 0 (fail loudly), found while
   fixing its schema mode.
-- [ ] A join whose right side is undetermined in schema mode (`<(… | ssql
+- [x] (MESSAGE FIXED 2026-12-19, triage item 5: it still refuses, as a failure looks the same, and names both causes) A join whose right side is undetermined in schema mode (`<(… | ssql
   pivot …)`) refuses with "right-side file has no schema header — pipe
   through ssql first", which is wrong advice: it should answer unknown (no
   header). Found by the DFC169 FAQ harness, 2026-11-15.
 - [ ] serve's completion walk still re-parses argv (hand ops). Retire it
   once autocli can parse a stage without running it.
-- [ ] An empty text cell is `""` in exec and the Go lanes but NULL in every
+- [x] (FIXED 2026-12-19 for conditions, triage item 2) An empty text cell is `""` in exec and the Go lanes but NULL in every
   SQL lane (DuckDB's `read_csv`), so `where -if s eq ''` and `-if s ne x`
   match it in Go and not in SQL. That divergence was accepted in DFC124 §2
   and is now named by the `blank_column_*` equivalence skips. Either read
@@ -183,7 +262,7 @@ TestSchemaOpsShadowSchemaMode) hold what is fixed.
 - [ ] **Translate more of the refused order in SQL** (DFC164 §8): Postgres could load with a serial column,
   a real guarantee, so `-first` with no sort would translate. DataFusion has no documented
   equivalent. DuckDB's row-number form is guaranteed but serial (0.83 → 3.95 s over 14.6 M rows).
-- [ ] **A sort key with ties in SQL** (DFC164 §8): `sort k | group-by -first` or `sort k | limit` answers any
+- [x] (DOCUMENTED 2026-12-19, triage item 6) **A sort key with ties in SQL** (DFC164 §8): `sort k | group-by -first` or `sort k | limit` answers any
   tied row in SQL, where exec's sort is stable and takes the first. Neither the message nor the docs say so.
 - [ ] **Output order after a per-row serial stage** (DFC164 §7.2): `extract`,
   `unpivot` and `union` after a parallel stage print rows in fan-in order,
@@ -235,7 +314,7 @@ TestSchemaOpsShadowSchemaMode) hold what is fixed.
   writes the header (from the schema line), `to tsv` takes its columns from
   the first record. `generate rust` writes the header for both. FIXED
   2026-12-12 in exec and typed (`ssql.TSVConfig.Fields`).
-- [ ] **A generated record program writes no header for no rows** (2026-12-12):
+- [x] (FIXED 2026-12-19, triage item 3) **A generated record program writes no header for no rows** (2026-12-12):
   record-mode fragments do not know their columns (`OutputRecordFields` is
   filled by few commands), so `where` matching nothing then `to tsv` writes
   nothing and `to csv` writes an empty line, where exec, typed, DuckDB and
@@ -437,7 +516,7 @@ TestSchemaOpsShadowSchemaMode) hold what is fixed.
 - [ ] **int128 follow-ups** (DFC155 §7): `x in [1, 2]` with an int128 `x` compares by Go equality in the VM (patch `in` when the list is literal); ~~the explore page and the playground round past 2^53 in `JSON.parse` for int64 and int128 alike (a string form for the browser)~~ FIXED 2026-12-14: `ssqlParseJSON` in the explore page (the playground's `to explore` makes the same page; its own output is text) keeps such a number as its text, the grid shows and sorts it exactly, and `JSON.stringify` hands it back to the engine as a bare number (`JSON.rawJSON`; an older browser rounds as before and says so in the console); the page's own data is embedded as a JSON string, since a JS literal rounds too; `scripts/explore-test.sh` `big-*`; the DataFusion and Postgres forms (DECIMAL(38,0), NUMERIC(39,0), `generate_series`) are documented, not gated — run the int128 equivalence cases on the rig lanes.
 - [x] **`generate sql` panicked on any source read from stdin** (2026-10-22; it was not explode's doing — `from jsonl` with no file reached `files[0]`): now a refusal, "SQL translation needs a file (stdin has no SQL equivalent)". Shipped after v4.123.0.
 - [x] **Overflow gaps left by DFC155 B — closed** (2026-10-22, Ross: "ok lets do the batch"): `sum()` is rewritten to ssql's checked sum in the VM (`sum(xs)` → `_ssql_sum(xs)`, `sum(xs, f)` → `_ssql_sum(map(xs, f))`; the typed lowering reads either spelling), unary minus is checked, `window -sum`/`-avg` accumulate in int64 running and sliding (exec `numericSum`/`slidingSum`, typed `WindowSpec.Int`). The pivot cells followed the same day (Ross: "ok do it"): int64 cells sum exactly, min/max keep the kind, floats are compensated — no sum in ssql rounds silently now.
-- [ ] **Typed lane: a constant `0.0 / 0.0` is a Go compile error** (2026-10-20, DFC153 §4.4): the transpiler emits the literal division and Go folds it ("invalid operation: division by zero"); field-based divisions are fine. Emit a constant float division through a helper, or evaluate the constant at transpile time.
+- [x] (FIXED 2026-12-19, triage item 7) **Typed lane: a constant `0.0 / 0.0` is a Go compile error** (2026-10-20, DFC153 §4.4): the transpiler emits the literal division and Go folds it ("invalid operation: division by zero"); field-based divisions are fine. Emit a constant float division through a helper, or evaluate the constant at transpile time.
 - [x] **A stage after a sink should be refused at generation time** (2026-10-28; DONE 2026-10-29: `lib.ReadAllCodeFragments`, the reader every stage uses, returns `SinkFollowed` when the last fragment is a sink's, so every generate format reports "ssql count is a sink — … no stage can follow it" naming the stage that followed; `TestStageAfterSinkIsRefused`, five pipelines, all exit 0 with broken code before): `count` is a sink (it prints the number, like `wc -l`), so nothing can follow it — exec says so loudly (`to csv` after it fails on "line 1 is not JSON: 3"), but `generate go` in record and typed mode emits code that does not compile (`WriteCSVToWriter(, …)`: the sink declares no output variable). The assembler should refuse with "count is a sink; no stage can follow it" the moment a fragment follows a sink's. Found by a wrong pipeline in the first cut of `scripts/bench-engines.sh`; the pipeline was the mistake, the message is the gap.
 - [x] **`generate rust` keeps a dead sort the SQL plan drops** — FIXED 2026-10-28 (`sortIsDead`: a layer's sort is left out when its consumer is an aggregate with no arrival-order function and the layer has no limit; 14.4 → 5.8 s; `TestGenerateRustDeadSort`). Original note ([DFC158](./dfc158_performance_measured_fixed_next.md) §3.6): `window -partition a_kind -order a_name -sum … | group-by a_kind -max` renders as `with_column(window)` → `sort(a_kind, a_name)` → `aggregate`; the sort is the window stage's output order, which the aggregate does not need, and DataFusion's SQL optimiser drops the same ORDER BY inside a subquery — the generated Rust takes 15.8 s where the SQL plan takes 5.9 s (typed Go 9.1 s). The renderer should omit a layer's `sort` when the consuming layer is an aggregate (or a set operation), as the SQL engines do; an ORDER BY feeding a LIMIT stays.
 - [ ] **Parquet reader: the string columns through the column reader** (2026-10-29 rewrite after the profile, [DFC158](./dfc158_performance_measured_fixed_next.md) §4 item 5; the 2026-10-28 note below guessed a per-cell copy that does not exist). The CPU profile of the filtered write (1.3 s wall, 11 s CPU over 15 row-group shards): snappy 28% — the same with klauspost's decoder registered, a negative result — Arrow's `byteArrayRecordReader` appending every string value into a doubling `BinaryBuilder` 20% (`bufferBuilder.Append` 1.8 s: reallocate, memclr, memmove), the page decompress buffer growth 4%, the where/select/CSV write downstream 14%, GC and malloc 11%; ssql's own decoder (`yieldRecordRows`, the int decoders, `String.Value`) about 5%. `decodeParquetString` ALIASES the Arrow buffer (`a.Value(idx)` slices the values string) and the Go allocator keeps a released batch alive while any row's string points into it, so a selective filter pins every batch's string buffers (the 4 GB resident). The one lever inside ssql: read byte-array columns through `file.ByteArrayColumnChunkReader` in lockstep with the record reader for the other columns, the values aliasing the decoded page (plain) or the dictionary, no builder — about 20% of the CPU, perhaps 1.3 → 1.05 s wall, for a second string decode path with definition levels. Not built; DataFusion's 0.68 s is out of reach this way. Separately, a per-row clone of kept strings would unpin the batches for selective filters at one allocation per kept row. Earlier note (2026-10-28): with batching and streamed column chunks the live heap of the 14.6 M-row scan is 2.3 GB and the resident size about 4 GB, and what remains is the collector's headroom over an allocation rate of one Go string per string cell (`makeStringDecoder` copies each value out of the Arrow buffer). A decoder that keeps the batch's Arrow buffer alive and views it (as the CSV scanner views the mapping; the batch is released only after every row of it has been yielded and copied by its consumer) would remove the per-cell allocation; the catch is a consumer that keeps a row past the batch (a materialising sort or window), which the CSV scanner solves with one `strings.Clone` per kept string column at the row — the same `copyCols` idea. Measure with `scripts/bench-engines.sh` (the filtered write and the cube).
