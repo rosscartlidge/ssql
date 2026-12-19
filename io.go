@@ -41,16 +41,17 @@ type CSVConfig struct {
 	Delimiter     rune
 	Comment       rune
 	Fields        []string             // Optional: fields to write (nil = auto-detect all fields in alphabetical order)
-	// EmptyFields is the header to write when Fields is nil and no record
-	// arrives, so an empty result still names its columns. A generated
-	// record program passes the stream's header as schema mode predicts it.
-	EmptyFields []string
 	TypeOverrides map[string]FieldType // Optional: override auto-detection for specific fields
 	DefaultType   FieldType            // Optional: default type for all fields (FieldTypeAuto = auto-detect)
 	InferRows     int                  // Leading data rows sampled to infer column types (0 = DefaultInferRows)
 	TimeFormats   map[string]string    // Optional: a time column's pattern (strftime "%d/%m/%Y" or a Go layout), when its cells are not RFC 3339 (DFC147 §7.2)
 	TimeFormat    string               // Optional, writing: render every time with this pattern on the pipeline zone's wall clock (to csv -time-format); "" = RFC 3339 Nano
 	EmptyAsZero   bool                 // Optional, reading: an empty numeric or boolean cell is the type's zero (0, false) instead of absent — `from csv -empty zero`
+
+	// EmptyFields is the header to write when Fields is nil and no record
+	// arrives, so an empty result still names its columns. A generated
+	// record program passes the stream's header as schema mode predicts it.
+	EmptyFields []string
 }
 
 // CSVConfigWithTimeFormat is the default config with an output time
