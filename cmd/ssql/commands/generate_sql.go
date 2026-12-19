@@ -333,6 +333,7 @@ type sqlAtom struct {
 	lit              string // the value as the SQL literal the text uses (quoted: a string)
 	isField          bool   // value names a column (-if-field)
 	neg              bool // the +if form
+	blank, blankVal  bool   // the column (the value's column) reads through COALESCE(…, ''): sqlBlankCol at the condition
 	text             string
 }
 
@@ -1215,7 +1216,7 @@ func translateWhere(q *sqlQuery, args []string) error {
 				cond = sqlNot(cond)
 			}
 			currentAnd = append(currentAnd, cond)
-			curAtoms = append(curAtoms, sqlAtom{field: args[i+1], op: args[i+2], value: args[i+3], isField: true, neg: args[i][0] == '+', text: cond})
+			curAtoms = append(curAtoms, sqlAtom{field: args[i+1], op: args[i+2], value: args[i+3], isField: true, neg: args[i][0] == '+', blank: sqlBlankCol(args[i+1]), blankVal: sqlBlankCol(args[i+3]), text: cond})
 			i += 4
 		case "-if", "-i", "+if", "+i":
 			if i+3 >= len(args) {
@@ -1227,7 +1228,7 @@ func translateWhere(q *sqlQuery, args []string) error {
 				cond = sqlNot(cond)
 			}
 			currentAnd = append(currentAnd, cond)
-			curAtoms = append(curAtoms, sqlAtom{field: field, op: op, value: value, lit: sqlLiteralFor(field, value), neg: args[i][0] == '+', text: cond})
+			curAtoms = append(curAtoms, sqlAtom{field: field, op: op, value: value, lit: sqlLiteralFor(field, value), neg: args[i][0] == '+', blank: sqlBlankCol(field), text: cond})
 			i += 4
 		case "-if-expr", "-x", "+if-expr", "+x":
 			if i+1 >= len(args) {

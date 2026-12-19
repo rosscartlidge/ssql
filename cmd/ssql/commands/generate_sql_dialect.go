@@ -130,14 +130,21 @@ func renderZonePrologue(sb *strings.Builder) {
 var sqlBlankText = map[string]bool{}
 
 // sqlCondRef is a column as a where condition reads it: a blank-able text
-// column as COALESCE(col, ''), so `eq ''` and `ne x` match a blank cell as
+// column through COALESCE with the empty string, so eq of the empty string and ne x match a blank cell as
 // exec does (TODO triage 2026-12-19, item 2); aggregates still read the
 // bare column, whose NULL they skip, as exec skips "".
 func sqlCondRef(field string) string {
-	if sqlBlankText[field] {
+	if sqlBlankCol(field) {
 		return "COALESCE(" + quoteIdent(field) + ", '')"
 	}
 	return quoteIdent(field)
+}
+
+// sqlBlankCol reports whether a condition reads field through COALESCE:
+// a seeded text column that is still text here (a cast before the
+// condition makes it a timestamp or a number, whose NULL is absent).
+func sqlBlankCol(field string) bool {
+	return sqlBlankText[field] && sqlColumnKinds[field] == "string"
 }
 
 // seedColumnKinds samples a delimited source (the Postgres prologue's
@@ -155,7 +162,9 @@ func seedColumnKinds(path string, delim rune) {
 			sqlColumnKinds[c] = "float"
 		case "BOOLEAN":
 			sqlColumnKinds[c] = "bool"
-		default: // TEXT, and DATE — a date is text to ssql until it is cast
+		case "DATE", pgStampText: // text to ssql until it is cast; an engine reads it as a date or a timestamp, which COALESCE(…, '') does not type-check against
+			sqlColumnKinds[c] = "string"
+		default:
 			sqlColumnKinds[c] = "string"
 			sqlBlankText[c] = true
 		}
@@ -466,6 +475,9 @@ func dialectSourceTyped(file string, overrides map[string]string) (string, error
 	}
 	cols, types := pgInferColumns(file, delim)
 	for i, c := range cols {
+		if types[i] == pgStampText {
+			types[i] = "TEXT"
+		}
 		if t, ok := overrides[c]; ok {
 			types[i] = pgColumnType(t, types[i])
 		}
@@ -531,6 +543,7 @@ func pgInferColumns(path string, delim rune) ([]string, []string) {
 		kFloat
 		kBool
 		kDate
+		kStamp // a date and a time: TEXT to Postgres, a timestamp to DuckDB's and DataFusion's CSV inference
 		kText
 		kEmpty
 	)
@@ -561,6 +574,8 @@ func pgInferColumns(path string, delim rune) ([]string, []string) {
 				k = kBool
 			case isoDateRe.MatchString(cell):
 				k = kDate
+			case isoStampRe.MatchString(cell):
+				k = kStamp
 			default:
 				k = kText
 			}
@@ -590,6 +605,8 @@ func pgInferColumns(path string, delim rune) ([]string, []string) {
 			types[i] = "BOOLEAN"
 		case kDate:
 			types[i] = "DATE"
+		case kStamp:
+			types[i] = pgStampText
 		default:
 			types[i] = "TEXT"
 		}
@@ -598,6 +615,15 @@ func pgInferColumns(path string, delim rune) ([]string, []string) {
 }
 
 var isoDateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+
+// isoStampRe is a cell an engine's CSV inference may read as a timestamp:
+// an ISO date followed by a time.
+var isoStampRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}`)
+
+// pgStampText is pgInferColumns' type for a column of date-times: TEXT to
+// Postgres (the type is written as TEXT), named apart so seedColumnKinds
+// can tell it from text.
+const pgStampText = "TEXT /* date-time */"
 
 func isIntToken(s string) bool {
 	if ssql.ZeroPaddedNumber(s) {

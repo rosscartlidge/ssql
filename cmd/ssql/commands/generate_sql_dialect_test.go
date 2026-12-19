@@ -462,3 +462,27 @@ func TestSQLRefusesArithmeticOnNonNumbers(t *testing.T) {
 	sql := mustDialect(t, dialectDuckDB, "ssql from csv data.csv -type d decimal:2 -type w int128", "ssql group-by g -median d md -percentile w 0.9 p")
 	wantAll(t, sql, "median(CAST(d AS DOUBLE PRECISION))", "quantile_cont(CAST(w AS DOUBLE PRECISION), 0.9)")
 }
+
+// TestBlankTextReadsOnlyText pins which columns a condition reads through
+// COALESCE(col, ''): a CSV text column, not a date or a date-time (the
+// engines' CSV inference types those, and DataFusion refuses
+// coalesce(Date32, Utf8)), and not a text column a cast made a timestamp
+// (found by the lanes gate at v4.149.2).
+func TestBlankTextReadsOnlyText(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "blank.csv")
+	csv := "id,note,day,at,ts\n1,,2026-01-05,2026-01-05 10:00:00,2026-01-05\n2,x,2026-02-01,2026-02-01T11:30:00,2026-02-01\n"
+	if err := os.WriteFile(p, []byte(csv), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []sqlDialect{dialectDuckDB, dialectPostgres, dialectDataFusion} {
+		sql := mustDialect(t, d,
+			"ssql from csv "+p,
+			"ssql where -if note eq '' -if day ge 2026-01-01 -if at ge 2026-01-01",
+			"ssql cast -type ts time",
+			"ssql where -if ts gt 2026-01-10",
+		)
+		bare := strings.ReplaceAll(sql, `"`, "") // DuckDB leaves plain names bare
+		wantAll(t, bare, "COALESCE(note, '')")
+		wantNone(t, bare, "COALESCE(day", "COALESCE(at", "COALESCE(ts")
+	}
+}

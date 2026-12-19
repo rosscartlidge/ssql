@@ -448,3 +448,25 @@ func TestGenerateRustSourceOptions(t *testing.T) {
 		}
 	}
 }
+
+// TestGenerateRustBlankText pins the builder form of a condition on a
+// CSV text column: coalesce(col, "") as the dialect's text has it, so a
+// blank cell matches eq "" in the rust lane too (found by the lanes gate
+// at v4.149.2: the builders read the bare column).
+func TestGenerateRustBlankText(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "b.csv")
+	if err := os.WriteFile(path, []byte("id,note,other\n1,,a\n2,x,\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code := rustFromCommands(t, "", "ssql from csv "+path, "ssql where -if note eq '' -if-field note eq other + -if id eq 2")
+	want := `coalesce(vec![col("note"), lit("")]).eq(lit(""))`
+	if !strings.Contains(code, want) {
+		t.Errorf("want %s in:\n%s", want, code)
+	}
+	if want := `coalesce(vec![col("note"), lit("")]).eq(coalesce(vec![col("other"), lit("")]))`; !strings.Contains(code, want) {
+		t.Errorf("want %s in:\n%s", want, code)
+	}
+	if want := `col("id").eq(lit(2i64))`; !strings.Contains(code, want) {
+		t.Errorf("want %s in:\n%s", want, code)
+	}
+}

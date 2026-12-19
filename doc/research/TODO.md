@@ -34,7 +34,13 @@ Fix first (one patch release):
   (`sqlCondRef`); aggregates still read the bare column, whose NULL they
   skip as exec skips "". Equivalence `blank_column_where_and_fill` and the
   new `blank_column_ne_counts` run every SQL lane. Still open (display
-  only): the blank prints as NULL in SQL's JSONL, "" in exec's.
+  only): the blank prints as NULL in SQL's JSONL, "" in exec's. Also open:
+  a blank cell in a column of ISO dates or date-times, which exec reads as
+  text, is still NULL in SQL, since `COALESCE` against a column DataFusion types as a
+  date does not type-check (the lanes gate found it at v4.149.2, with the
+  Rust builders missing the wrap; `sqlBlankCol` now wraps only a column
+  still text where the condition reads it, not one a cast or `from -type`
+  retyped).
 - [x] 3. A generated record program writes no header for no rows (`to csv`
   writes one empty line; exec writes `a,b`). FIXED 2026-12-19: in
   record-mode generation main holds back the stage's own fragment, runs the

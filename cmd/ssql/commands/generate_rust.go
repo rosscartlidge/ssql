@@ -908,14 +908,23 @@ func rustAtom(a sqlAtom) (string, bool) {
 	}
 	rhs := ""
 	if a.isField {
-		rhs = rustCol(a.value)
+		rhs = rustCondCol(a.value, a.blankVal)
 	} else {
 		var ok bool
 		if rhs, ok = rustLit(a.lit); !ok {
 			return "", false
 		}
 	}
-	return fmt.Sprintf("%s.%s(%s)", rustCol(a.field), method, rhs), true
+	return fmt.Sprintf("%s.%s(%s)", rustCondCol(a.field, a.blank), method, rhs), true
+}
+
+// rustCondCol is a column as a condition reads it: a blank-able text
+// column through coalesce, as the dialect's sqlCondRef writes it.
+func rustCondCol(field string, blank bool) string {
+	if blank {
+		return "coalesce(vec![" + rustCol(field) + `, lit("")])`
+	}
+	return rustCol(field)
 }
 
 // rustLit renders a SQL literal the translator produced as a DataFusion
