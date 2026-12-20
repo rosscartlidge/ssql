@@ -2534,6 +2534,16 @@ var equivCases = []EquivCase{
 			{"id": 4, "note": "50%_off", "1st": "it's -- fine */"}},
 	},
 	{
+		// A flag's VALUE spelled like the -generate flag (or its -g alias)
+		// is the value: until 2026-12-20 the recorded command dropped it
+		// (TODO triage item 4), so generate ssql printed `where -if tag eq`
+		// and generate sql refused. The -set value too.
+		Name:     "hostile_values_spelled_generate",
+		Pipeline: `{{.bin}} from csv {{.data}}/hostile_values.csv | {{.bin}} where -if tag eq -generate + -if tag eq -g + -if tag eq -arg | {{.bin}} update -set note -g | {{.bin}} include id tag note`,
+		Golden: []map[string]any{{"id": 3, "tag": "-generate", "note": "-g"}, {"id": 2, "tag": "-g", "note": "-g"},
+			{"id": 4, "tag": "-generate", "note": "-g"}, {"id": 5, "tag": "-arg", "note": "-g"}},
+	},
+	{
 		// DFC134 §5.2: -arg VALUE is a positional whatever VALUE looks like.
 		// Sort DESCENDING by a column called "-desc", keep columns called
 		// "-desc" and "-generate" (bare, the latter flips include into code

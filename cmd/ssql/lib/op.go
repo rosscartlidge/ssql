@@ -123,34 +123,37 @@ func DeclaredOrder(kind string) string {
 // carrying a non-empty Command: a command's continuation fragments
 // (e.g. group-by's second fragment) pass command == "" and stay
 // Op-less, exactly as they are Command-less — one stage, one Op.
-// StripGenerateFlag returns args without the -generate / -g flag, which
-// the generation context implies. An element that is the VALUE of
-// autocli's -arg is a positional, never that flag (a column really can be
-// called "-generate": DFC134 §5.2), and is kept. Known gap, in TODO.md: a
-// flag ARGUMENT spelled -generate (`where -if name eq -generate`) is still
-// dropped, because telling it apart needs the command's arities.
+// StripGenerateFlag returns a command line (the subcommand path first, as
+// os.Args[1:]) without the -generate / -g flag, which the generation
+// context implies. It asks the command's own parser (autocli's
+// WithoutFlag, registered by SetFlagRemover), so a word spelled -generate
+// that is something else stays: a flag's argument (`where -if name eq
+// -generate` lost its value in generate ssql and sql until 2026-12-20,
+// TODO triage item 4) or the VALUE of an -arg (a column really can be
+// called "-generate": DFC134 §5.2).
 func StripGenerateFlag(args []string) []string {
-	out := make([]string, 0, len(args))
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if a == "-arg" && i+1 < len(args) {
-			out = append(out, a, args[i+1])
-			i++
-			continue
-		}
-		if a == "-generate" || a == "-g" {
-			continue
-		}
-		out = append(out, a)
+	if flagRemover == nil {
+		panic("lib.StripGenerateFlag: no flag remover registered (lib.SetFlagRemover from the program's root command)")
 	}
+	out, _ := flagRemover(args, "-generate")
 	return out
 }
+
+// flagRemover is the root command's WithoutFlag. lib cannot import the
+// command tree, so each entry point (cmd/ssql, the playground) registers
+// it: a word list is read only by the parser that owns its grammar
+// (DFC115), never by a second scan here.
+var flagRemover func(args []string, name string) ([]string, bool)
+
+// SetFlagRemover registers the program's flag remover: its root command's
+// WithoutFlag.
+func SetFlagRemover(f func(args []string, name string) ([]string, bool)) { flagRemover = f }
 
 func opFromProcessArgs() *Op {
 	if len(os.Args) < 2 {
 		return nil
 	}
-	op := &Op{Kind: os.Args[1], Argv: StripGenerateFlag(os.Args[2:])}
+	op := &Op{Kind: os.Args[1], Argv: StripGenerateFlag(os.Args[1:])[1:]}
 	op.Order = OrderForArgv(op.Kind, op.Argv)
 	return op
 }

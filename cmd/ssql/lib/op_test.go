@@ -2,7 +2,6 @@ package lib
 
 import (
 	"os"
-	"reflect"
 	"testing"
 )
 
@@ -19,6 +18,16 @@ func withArgs(t *testing.T, args []string, fn func()) {
 }
 
 func TestConstructorsStampOp(t *testing.T) {
+	// The Op's argv is what the registered remover leaves (the real one,
+	// the root command's WithoutFlag, is tested in cmd/ssql); this one
+	// knows the flag sits last.
+	SetFlagRemover(func(args []string, name string) ([]string, bool) {
+		if n := len(args); n > 0 && args[n-1] == name {
+			return args[:n-1], true
+		}
+		return args, false
+	})
+	defer SetFlagRemover(func(args []string, _ string) ([]string, bool) { return args, false })
 	withArgs(t, []string{"/usr/bin/ssql", "where", "-if", "name", "eq", "O'Brien", "-generate"}, func() {
 		frag := NewStmtFragment("filtered", "records", "x := y", nil, "ssql where …")
 		if frag.Op == nil {
@@ -27,7 +36,7 @@ func TestConstructorsStampOp(t *testing.T) {
 		if frag.Op.Kind != "where" {
 			t.Errorf("Kind = %q", frag.Op.Kind)
 		}
-		// -generate filtered out (mirrors getCommandString); the
+		// -generate removed (as for getCommandString); the
 		// quoted value arrives verbatim — no shell round-trip.
 		want := []string{"-if", "name", "eq", "O'Brien"}
 		if len(frag.Op.Argv) != len(want) {
@@ -96,23 +105,3 @@ func TestDeclareOrderRejectsUnknown(t *testing.T) {
 	DeclareOrder("bogus", "sideways")
 }
 
-// StripGenerateFlag removes the flag, never a positional carried by -arg
-// (DFC134 §5.2: a column really can be called "-generate"). Before this the
-// recorded Op of `exclude -arg -generate` ended in a dangling "-arg", and
-// every consumer that replayed it failed or, worse, misread it.
-func TestStripGenerateFlag(t *testing.T) {
-	tests := []struct{ in, want []string }{
-		{[]string{"name", "-generate"}, []string{"name"}},
-		{[]string{"-g", "name"}, []string{"name"}},
-		{[]string{"-arg", "-generate"}, []string{"-arg", "-generate"}},
-		{[]string{"-arg", "-g", "-generate"}, []string{"-arg", "-g"}},
-		{[]string{"-arg", "-arg", "-generate"}, []string{"-arg", "-arg"}},
-		{[]string{"-arg"}, []string{"-arg"}},
-		{nil, []string{}},
-	}
-	for _, tt := range tests {
-		if got := StripGenerateFlag(tt.in); !reflect.DeepEqual(got, tt.want) {
-			t.Errorf("StripGenerateFlag(%q) = %q, want %q", tt.in, got, tt.want)
-		}
-	}
-}

@@ -11,6 +11,7 @@ import (
 	cf "github.com/rosscartlidge/autocli/v4"
 	"github.com/rosscartlidge/ssql/v4"
 	"github.com/rosscartlidge/ssql/v4/cmd/ssql/commands"
+	"github.com/rosscartlidge/ssql/v4/cmd/ssql/lib"
 	"github.com/rosscartlidge/ssql/v4/cmd/ssql/version"
 )
 
@@ -174,6 +175,7 @@ func execCommand(args []string, stdinData string) (string, string, int) {
 	// ssqlExec fails with "Go program has already exited" (the page is
 	// dead until a reload). Ross's Fibonacci fold at 92 rows, 2026-10-23.
 	cmd := buildCommand()
+	lib.SetFlagRemover(cmd.WithoutFlag) // the -generate stripper reads argv through the parser
 	execErr := ssql.Run(func() error { return cmd.Execute(args) })
 
 	// Close redirected files

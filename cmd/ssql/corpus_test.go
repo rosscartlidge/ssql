@@ -166,6 +166,7 @@ func corpusData(t *testing.T) string {
 			// plus-prefixed name. Reachable only through -arg (DFC134 §5.2).
 			// Shuffled, distinct values, and name order != -desc order, so a
 			// misread key or direction diverges.
+			"hostile_values.csv": "id,tag\n3,-generate\n1,x\n2,-g\n4,-generate\n5,-arg\n",
 			"hostile.csv": "name,-generate,-desc,+x,-\ncal,3,7,q,k\namy,1,9,p,m\nbob,2,5,r,l\ndee,4,1,s,j\n",
 			// Two numeric columns whose order differs row to row, a text pair
 			// where one is a prefix/suffix/pattern of the other on some rows
