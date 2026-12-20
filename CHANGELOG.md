@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.149.3] - 2026-12-21
+
 ### Fixed
 - **A flag value spelled `-generate` or `-g` disappeared from generated code.** `where -if tag eq -generate` filtered correctly when run, but `generate ssql` printed `where -if tag eq` and `generate sql` refused the condition: recording each stage dropped every word spelled like the `-generate` flag. It now asks the command's own parser which words are that flag (autocli v4.26.0), so a value, or an `-arg` value, spelled that way stays.
 
