@@ -104,4 +104,3 @@ func TestDeclareOrderRejectsUnknown(t *testing.T) {
 	}()
 	DeclareOrder("bogus", "sideways")
 }
-

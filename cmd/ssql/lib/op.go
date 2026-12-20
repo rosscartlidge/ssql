@@ -133,7 +133,7 @@ func DeclaredOrder(kind string) string {
 // called "-generate": DFC134 §5.2).
 func StripGenerateFlag(args []string) []string {
 	if flagRemover == nil {
-		panic("lib.StripGenerateFlag: no flag remover registered (lib.SetFlagRemover from the program's root command)")
+		panic(fmt.Errorf("lib.StripGenerateFlag: no flag remover registered (lib.SetFlagRemover from the program's root command)"))
 	}
 	out, _ := flagRemover(args, "-generate")
 	return out
