@@ -318,6 +318,13 @@ func parseConditions(flagValue any) ([]Condition, error) {
 		if !validOperators[op] {
 			return nil, fmt.Errorf("unknown operator %q (valid: eq, ne, gt, ge, lt, le, contains, startswith, endswith, regex)", op)
 		}
+		if op == "regex" {
+			// Refused before any row, in every lane: a pattern that does not
+			// compile matched nothing and exited 0 until 2026-12-25.
+			if _, err := ssql.CompileRegex(value); err != nil {
+				return nil, fmt.Errorf("-if %s regex: %w", field, err)
+			}
+		}
 		conditions = append(conditions, Condition{Field: field, Operator: op, Value: value, Negated: negated})
 	}
 	return conditions, nil

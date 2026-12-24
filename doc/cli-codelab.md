@@ -394,7 +394,9 @@ ssql macro list
 ssql from employees.csv | ssql update -set-macro ratio per_level salary level | ssql where -if-macro senior level | ssql include name ratio level | ssql to table
 ```
 
-Operators for `-if`: `eq ne gt ge lt le contains startswith endswith regex`.
+Operators for `-if`: `eq ne gt ge lt le contains startswith endswith regex`
+(`regex` takes Go's RE2 syntax: no lookahead or backreferences; a pattern
+that does not compile is an error).
 Everything in the pipe is JSONL, so any stage can follow any other, and
 `to csv`/`to json` swap the output shape at the end:
 

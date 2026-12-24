@@ -14,6 +14,7 @@ import (
 	"math"
 	"math/bits"
 	"regexp"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -80,11 +81,15 @@ func BucketFloat64(v float64, everyNanos int64) float64 {
 
 // RegexMatch reports whether s matches pattern, compiled per call: the
 // pattern is a row value (`where -if-field path regex pat`, DFC135), so
-// there is nothing to hoist. An invalid pattern is false, as ssql.FieldOp
-// treats it.
+// there is nothing to hoist. An invalid pattern panics with an error naming
+// it, as ssql.FieldOp does and as the SQL engines raise it; it read as "no
+// match" until 2026-12-25.
 func RegexMatch(pattern, s string) bool {
 	re, err := regexp.Compile(pattern)
-	return err == nil && re.MatchString(s)
+	if err != nil {
+		panic(fmt.Errorf("-if-field regex: invalid regex %q: %s (Go's RE2 syntax: no lookahead, lookbehind or backreferences)", pattern, strings.TrimPrefix(err.Error(), "error parsing regexp: ")))
+	}
+	return re.MatchString(s)
 }
 
 // --- Numeric functions (DFC153). One implementation for the expr VM and

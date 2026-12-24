@@ -317,6 +317,11 @@ func generateWhereCode(ctx *cf.Context) error {
 		if err := whereNotNeedsCondition(clause); err != nil {
 			return lib.WriteErrorAndExit(getCommandString(), err)
 		}
+		// Operators and regex patterns, refused here as exec refuses them,
+		// for every generated lane (typed, record, and so SQL).
+		if _, err := clauseConditions(clause); err != nil {
+			return lib.WriteErrorAndExit(getCommandString(), err)
+		}
 	}
 	// A dotted path into a nested value (addr.city) has no typed form:
 	// record mode resolves it through ssql.Get (DFC144 Level 2).

@@ -2,7 +2,7 @@
 
 Reference: DFC068
 Created: 2026-03-21
-Last modified: 2026-12-20
+Last modified: 2026-12-25
 
 [Back to Index](./README.md)
 
@@ -81,6 +81,19 @@ Fix first (one patch release):
   printed `+Inf`/`NaN` where exec writes an empty cell (a non-finite
   number is absent in every lane; JSON already wrote null) —
   `TestNonFiniteIsAnEmptyCellInEveryLane`.
+
+Found after the triage:
+
+- [x] 9. An invalid `regex` pattern matches nothing, exit 0 (2026-12-25,
+  from a FAQ answer): `where -if ip regex '^(?!(10\.))'` (RE2 has no
+  lookahead) prints no rows and no error. `ValueOp` (`field_ops.go`)
+  compiles the pattern per row and treats a compile error as false. Fail
+  loudly at parse time for a literal pattern (`where`, `update`, every
+  lane; DuckDB would refuse it, so the lanes may disagree today), and stop
+  compiling a literal per row. An `-if-field` pattern is a row value: decide
+  error or no-match, the same in every lane. FIXED: an error in every
+  lane (`ssql.CompileRegex`, cached; checked by `parseConditions` and by
+  where's and update's generators) — `TestInvalidRegexFailsInEveryLane`.
 
 Then, on the FAQ only (restage separately):
 

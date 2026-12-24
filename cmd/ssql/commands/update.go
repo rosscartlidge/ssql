@@ -613,10 +613,14 @@ func generateUpdateCode(ctx *cf.Context, planNotes ...string) error {
 	// lane's runtime check.
 	var names []string
 	for _, clause := range ctx.Clauses {
-		if conds, err := parseConditions(clause.Flags["-if"]); err == nil {
-			for _, c := range conds {
-				names = append(names, c.Field)
-			}
+		// Operators and regex patterns are refused before either lane
+		// emits anything, as exec refuses them.
+		conds, err := parseConditions(clause.Flags["-if"])
+		if err != nil {
+			return lib.WriteErrorAndExit(getCommandString(), err)
+		}
+		for _, c := range conds {
+			names = append(names, c.Field)
 		}
 		if conds, err := parseFieldConditions(clause.Flags["-if-field"]); err == nil {
 			for _, c := range conds {

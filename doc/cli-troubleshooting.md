@@ -284,6 +284,15 @@ the same. A fractional literal on an int column and a numeric-looking
 literal on a text column are fine (number and text comparison
 respectively); an empty literal against a non-text field is simply false.
 
+### Issue 12a: "invalid regex"
+
+`regex` patterns are Go's RE2 syntax, which has no lookahead `(?!…)`,
+lookbehind or backreferences `\1`; a pattern that does not compile stops
+the pipeline (before 4.149.4 it matched nothing). Negate instead of
+looking ahead: `where +if ip regex '^10\.'` keeps the rows that do NOT
+start with `10.`. An `-if-field` pattern read from a row is checked per
+row and fails the same way.
+
 ### Issue 13: "parameter X has the same name as a field" / "-param X: no expression in the clause uses it"
 
 `-param NAME TYPE VALUE` binds NAME as a variable of the clause's

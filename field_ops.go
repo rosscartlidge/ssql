@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -41,6 +43,8 @@ func FieldOp(r Record, left, op, right string) bool {
 		var ce *CompareError
 		if errors.As(err, &ce) {
 			ce.Field, ce.Value = left, right
+		} else {
+			err = fmt.Errorf("-if-field %s %s %s: %w", left, op, right, err)
 		}
 		panic(err)
 	}
@@ -60,6 +64,9 @@ func FieldOpValues(a any, op string, b any) (bool, error) {
 				kind = kindName(b)
 			}
 			return false, &CompareError{Op: op, Kind: kind, Fields: true}
+		}
+		if err := checkRegexOperand(op, b.(string)); err != nil {
+			return false, err
 		}
 		return ValueOp(a, op, b), nil
 	}
@@ -167,10 +174,49 @@ func ValueOp(a any, op string, b any) bool {
 		case "endswith":
 			return strings.HasSuffix(s, p)
 		}
-		re, err := regexp.Compile(p)
+		re, err := CompileRegex(p)
 		return err == nil && re.MatchString(s)
 	}
 	return false
+}
+
+// regexCache holds compiled regex operands, so a literal pattern is
+// compiled once, not once per row (exec compiled it per row until
+// 2026-12-25). Bounded: past regexCacheMax distinct patterns (an -if-field
+// pattern is a row value) a pattern is compiled per use.
+var (
+	regexCache    sync.Map // pattern → *regexp.Regexp
+	regexCached   atomic.Int64
+	regexCacheMax int64 = 4096
+)
+
+// CompileRegex compiles the pattern of a `regex` condition, cached. An
+// invalid pattern is an error naming it: never "no match" (a lookahead,
+// which RE2 lacks, matched nothing and exited 0 until 2026-12-25).
+func CompileRegex(p string) (*regexp.Regexp, error) {
+	if re, ok := regexCache.Load(p); ok {
+		return re.(*regexp.Regexp), nil
+	}
+	re, err := regexp.Compile(p)
+	if err != nil {
+		return nil, fmt.Errorf("invalid regex %q: %s (Go's RE2 syntax: no lookahead, lookbehind or backreferences)", p, strings.TrimPrefix(err.Error(), "error parsing regexp: "))
+	}
+	if regexCached.Load() < regexCacheMax {
+		if _, loaded := regexCache.LoadOrStore(p, re); !loaded {
+			regexCached.Add(1)
+		}
+	}
+	return re, nil
+}
+
+// checkRegexOperand is the error for a regex condition whose pattern does
+// not compile; nil for every other operator.
+func checkRegexOperand(op, pattern string) error {
+	if op != "regex" {
+		return nil
+	}
+	_, err := CompileRegex(pattern)
+	return err
 }
 
 // compareTyped orders two values of the same kind; ok=false for mixed
@@ -309,6 +355,9 @@ func LiteralOp(v any, op, literal string) (bool, error) {
 	// ssql:domain scalar
 	switch x := v.(type) {
 	case string:
+		if err := checkRegexOperand(op, literal); err != nil {
+			return false, err
+		}
 		return ValueOp(x, op, literal), nil
 	case int64:
 		if literal == "" {
