@@ -30,7 +30,10 @@ func TestCondOpToExprGo(t *testing.T) {
 		{"record param numeric", recInt, "ge", "14", "flagPopGe", `(ssql.GetOr(r, "pop", float64(0)) >= ssql.MustNumber(*flagPopGe, "", "ge"))`, ""},
 		{"record param string", recStr, "ne", "Oslo", "flagCityNe", `(ssql.GetOr(r, "city", "") != *flagCityNe)`, ""},
 		{"record param contains", recStr, "contains", "an", "flagCityContains", `strings.Contains(ssql.GetOr(r, "city", ""), *flagCityContains)`, "strings"},
-		{"record param regex compiles at call site", recStr, "regex", "^[A-M]", "flagCityRegex", `regexp.MustCompile(*flagCityRegex).MatchString(ssql.GetOr(r, "city", ""))`, "regexp"},
+		// A flag's pattern is known only after flag.Parse: compiled once
+		// through exprfn's cache, not per row (regexp.MustCompile at the call
+		// site cost ~3.5 s per million rows until 2026-12-25).
+		{"record param regex compiles once", recStr, "regex", "^[A-M]", "flagCityRegex", `exprfn.RegexMatch(*flagCityRegex, ssql.GetOr(r, "city", ""))`, exprfnImport},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

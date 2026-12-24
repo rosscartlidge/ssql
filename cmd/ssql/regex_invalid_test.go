@@ -12,7 +12,8 @@ import (
 // lane. Until 2026-12-25 exec matched nothing and exited 0 (`where -if ip
 // regex '^(?!10)'`, from a FAQ answer): the pattern was compiled per row and
 // a compile error read as "no match". An -if-field pattern is a row value,
-// and a bad one is an error too, as DuckDB and Postgres raise it.
+// and a bad one is an error too, as DuckDB and Postgres raise it; so is a
+// replaceRegex pattern (it returned the input unchanged, exit 0).
 func TestInvalidRegexFailsInEveryLane(t *testing.T) {
 	bin := corpusBin(t)
 	dir := t.TempDir()
@@ -24,6 +25,7 @@ func TestInvalidRegexFailsInEveryLane(t *testing.T) {
 		"where -if":       bin + " where -if ip regex '^(?!10)'",
 		"update -if":      bin + " update -if ip regex '^(?!10)' -set n 9",
 		"where -if-field": bin + " where -if-field ip regex p",
+		"replaceRegex":    bin + ` update -set-expr x 'replaceRegex(ip, "^(?!10)", "-")'`,
 	}
 	for name, stage := range stages {
 		pipe := bin + " from ips.csv | " + stage + " | " + bin + " to csv"
@@ -32,7 +34,7 @@ func TestInvalidRegexFailsInEveryLane(t *testing.T) {
 			"record": "(export SSQL_MODE=record; " + pipe + ") | " + bin + " generate go -run",
 			"typed":  "(export SSQL_MODE=typed; " + pipe + ") | " + bin + " generate go -run",
 		}
-		if name != "where -if-field" {
+		if name != "where -if-field" && name != "replaceRegex" {
 			// A literal pattern is refused while the SQL is generated; a
 			// row's pattern is the engine's to refuse when it runs.
 			lanes["sql"] = "(export SSQL_MODE=record; " + pipe + ") | " + bin + " generate sql"

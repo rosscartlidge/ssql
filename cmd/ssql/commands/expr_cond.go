@@ -67,10 +67,11 @@ func condOpToExprGo(lhs exprGo, op, value, rhsParam string) (exprGo, error) {
 		}
 		if rhsParam != "" {
 			// Parameterized pattern: it isn't known until flag.Parse, so it
-			// cannot be hoisted to a package var — compiled at the call site
-			// (pre-existing record behaviour, kept).
-			res := exprGo{Src: "regexp.MustCompile(*" + rhsParam + ").MatchString(" + lhs.Src + ")",
-				Type: exprGoBool, Imports: []string{"regexp"}}
+			// cannot be hoisted to a package var; exprfn's cache compiles it
+			// once (regexp.MustCompile here compiled it per row until
+			// 2026-12-25, ~3.5 s per million rows).
+			res := exprGo{Src: "exprfn.RegexMatch(*" + rhsParam + ", " + lhs.Src + ")",
+				Type: exprGoBool, Imports: []string{exprfnImport}}
 			return mergeMeta(res, lhs), nil
 		}
 		if _, err := regexp.Compile(value); err != nil {

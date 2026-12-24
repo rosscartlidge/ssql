@@ -15,6 +15,8 @@ import (
 	"math/bits"
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"unicode/utf8"
 )
 
@@ -79,15 +81,45 @@ func BucketFloat64(v float64, everyNanos int64) float64 {
 	return float64(SnapNanos(int64(v*float64(u)), everyNanos)) / float64(u)
 }
 
-// RegexMatch reports whether s matches pattern, compiled per call: the
-// pattern is a row value (`where -if-field path regex pat`, DFC135), so
-// there is nothing to hoist. An invalid pattern panics with an error naming
-// it, as ssql.FieldOp does and as the SQL engines raise it; it read as "no
-// match" until 2026-12-25.
-func RegexMatch(pattern, s string) bool {
-	re, err := regexp.Compile(pattern)
+// regexCache holds compiled regex patterns, so a per-row caller compiles a
+// pattern once, not once per row (exec, generated record programs and
+// replaceRegex all compiled per row until 2026-12-25: ~3.5 s per million
+// rows). Bounded: past regexCacheMax distinct patterns (a pattern read from
+// a row can take any value) a pattern is compiled per use.
+var (
+	regexCache    sync.Map // pattern → *regexp.Regexp
+	regexCached   atomic.Int64
+	regexCacheMax int64 = 4096
+)
+
+// CompileRegex compiles a regex pattern, cached. An invalid pattern is an
+// error naming it, never "no match" (a lookahead, which RE2 lacks, matched
+// nothing and exited 0 until 2026-12-25).
+func CompileRegex(p string) (*regexp.Regexp, error) {
+	if re, ok := regexCache.Load(p); ok {
+		return re.(*regexp.Regexp), nil
+	}
+	re, err := regexp.Compile(p)
 	if err != nil {
-		panic(fmt.Errorf("-if-field regex: invalid regex %q: %s (Go's RE2 syntax: no lookahead, lookbehind or backreferences)", pattern, strings.TrimPrefix(err.Error(), "error parsing regexp: ")))
+		return nil, fmt.Errorf("invalid regex %q: %s (Go's RE2 syntax: no lookahead, lookbehind or backreferences)", p, strings.TrimPrefix(err.Error(), "error parsing regexp: "))
+	}
+	if regexCached.Load() < regexCacheMax {
+		if _, loaded := regexCache.LoadOrStore(p, re); !loaded {
+			regexCached.Add(1)
+		}
+	}
+	return re, nil
+}
+
+// RegexMatch reports whether s matches pattern: a row value (`where
+// -if-field path regex pat`, DFC135) or a generated program's flag, so it
+// cannot be hoisted; CompileRegex's cache compiles it once. An invalid
+// pattern panics with the error (a generated program recovers it into one
+// Error line), as ssql.FieldOp does and as the SQL engines raise it.
+func RegexMatch(pattern, s string) bool {
+	re, err := CompileRegex(pattern)
+	if err != nil {
+		panic(err)
 	}
 	return re.MatchString(s)
 }

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **A `regex` pattern that does not compile matched nothing.** `where -if ip regex '^(?!10)'` (a lookahead, which Go's RE2 syntax lacks) printed no rows and exited 0, in `where` and `update`. It is now an error naming the pattern, before any row is read, in exec, generated Go and `generate sql`; an `-if-field` pattern read from a row fails the same way when it does not compile. A literal pattern is also compiled once instead of once per row: a regex filter over a million rows went from 4.1 s to 0.5 s.
+- **`replaceRegex` with a pattern that does not compile returned the string unchanged**, exit 0. It is now an error naming the pattern.
+- **Regex patterns were compiled once per row in three more places**, now once per pattern (one shared cache): a generated record program's `where -if FIELD regex PAT` (the pattern is a flag of the program; a million rows 4.1 s → 0.35 s), `replaceRegex` (5.6 s → 4.0 s), and a typed program's `-if-field` pattern.
 
 ## [4.149.3] - 2026-12-21
 

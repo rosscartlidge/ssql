@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/rosscartlidge/ssql/v4"
@@ -45,12 +46,6 @@ func TestReplaceRegex(t *testing.T) {
 			expected:   "hello world",
 		},
 		{
-			name:       "invalid regex returns original",
-			expression: `replaceRegex(s, "[invalid", "x")`,
-			record:     ssql.MakeMutableRecord().String("s", "hello").Freeze(),
-			expected:   "hello",
-		},
-		{
 			name:       "empty string",
 			expression: `replaceRegex(s, ".", "x")`,
 			record:     ssql.MakeMutableRecord().String("s", "").Freeze(),
@@ -82,6 +77,27 @@ func TestReplaceRegex(t *testing.T) {
 				t.Errorf("got %q, want %q", got, tt.expected)
 			}
 		})
+	}
+}
+
+// TestReplaceRegexInvalidPatternIsAnError: a pattern that does not compile
+// is an error naming it, not the input back unchanged (until 2026-12-25
+// `replaceRegex(s, "(", "-")` returned s and the pipeline exited 0), for a
+// constant pattern and for one read from the row.
+func TestReplaceRegexInvalidPatternIsAnError(t *testing.T) {
+	rec := ssql.MakeMutableRecord().String("s", "hello").String("p", "[invalid").Freeze()
+	for _, expression := range []string{`replaceRegex(s, "[invalid", "x")`, `replaceRegex(s, p, "x")`, `replaceRegex(s, "(?!h)", "x")`} {
+		eval, err := CompileExpr(expression)
+		if err != nil {
+			if strings.Contains(err.Error(), "invalid regex") {
+				continue // refused before any row: better still
+			}
+			t.Fatalf("CompileExpr(%q): %v", expression, err)
+		}
+		got, err := eval(rec)
+		if err == nil || !strings.Contains(err.Error(), "invalid regex") {
+			t.Errorf("%s: got %v, %v; want an invalid-regex error", expression, got, err)
+		}
 	}
 }
 

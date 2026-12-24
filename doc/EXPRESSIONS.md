@@ -176,6 +176,10 @@ ssql update -set-expr digits 'replaceRegex(code, "[^0-9]", "")'
 ssql update -set-expr fmt_phone 'replaceRegex(phone, "(\\d{3})(\\d{3})(\\d{4})", "($1) $2-$3")'
 ```
 
+Patterns are Go's RE2 syntax: no lookahead, lookbehind or backreferences.
+A pattern that does not compile is an error naming it (before 4.149.4,
+`replaceRegex` returned the string unchanged).
+
 ### Math Functions
 
 | Function | Description | Example |

@@ -5,12 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
+
+	"github.com/rosscartlidge/ssql/v4/exprfn"
 )
 
 // Field-to-field operations (DFC135): the structured flags `-if-field
@@ -174,39 +173,10 @@ func ValueOp(a any, op string, b any) bool {
 		case "endswith":
 			return strings.HasSuffix(s, p)
 		}
-		re, err := CompileRegex(p)
+		re, err := exprfn.CompileRegex(p)
 		return err == nil && re.MatchString(s)
 	}
 	return false
-}
-
-// regexCache holds compiled regex operands, so a literal pattern is
-// compiled once, not once per row (exec compiled it per row until
-// 2026-12-25). Bounded: past regexCacheMax distinct patterns (an -if-field
-// pattern is a row value) a pattern is compiled per use.
-var (
-	regexCache    sync.Map // pattern → *regexp.Regexp
-	regexCached   atomic.Int64
-	regexCacheMax int64 = 4096
-)
-
-// CompileRegex compiles the pattern of a `regex` condition, cached. An
-// invalid pattern is an error naming it: never "no match" (a lookahead,
-// which RE2 lacks, matched nothing and exited 0 until 2026-12-25).
-func CompileRegex(p string) (*regexp.Regexp, error) {
-	if re, ok := regexCache.Load(p); ok {
-		return re.(*regexp.Regexp), nil
-	}
-	re, err := regexp.Compile(p)
-	if err != nil {
-		return nil, fmt.Errorf("invalid regex %q: %s (Go's RE2 syntax: no lookahead, lookbehind or backreferences)", p, strings.TrimPrefix(err.Error(), "error parsing regexp: "))
-	}
-	if regexCached.Load() < regexCacheMax {
-		if _, loaded := regexCache.LoadOrStore(p, re); !loaded {
-			regexCached.Add(1)
-		}
-	}
-	return re, nil
 }
 
 // checkRegexOperand is the error for a regex condition whose pattern does
@@ -215,7 +185,7 @@ func checkRegexOperand(op, pattern string) error {
 	if op != "regex" {
 		return nil
 	}
-	_, err := CompileRegex(pattern)
+	_, err := exprfn.CompileRegex(pattern)
 	return err
 }
 

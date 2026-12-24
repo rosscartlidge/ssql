@@ -94,6 +94,10 @@ Found after the triage:
   error or no-match, the same in every lane. FIXED: an error in every
   lane (`ssql.CompileRegex`, cached; checked by `parseConditions` and by
   where's and update's generators) — `TestInvalidRegexFailsInEveryLane`.
+  The same pass moved the cache to `exprfn.CompileRegex` and used it for
+  the other per-row compiles: a generated record program's flag pattern,
+  `replaceRegex` (which also returned s on a bad pattern), typed
+  `-if-field`.
 
 Then, on the FAQ only (restage separately):
 

@@ -15,6 +15,7 @@ import (
 	"github.com/rosscartlidge/ssql/v4"
 	"github.com/rosscartlidge/ssql/v4/cmd/ssql/lib"
 	"github.com/rosscartlidge/ssql/v4/cmd/ssql/lib/runtime"
+	"github.com/rosscartlidge/ssql/v4/exprfn"
 )
 
 // Helper functions for command handlers
@@ -321,7 +322,7 @@ func parseConditions(flagValue any) ([]Condition, error) {
 		if op == "regex" {
 			// Refused before any row, in every lane: a pattern that does not
 			// compile matched nothing and exited 0 until 2026-12-25.
-			if _, err := ssql.CompileRegex(value); err != nil {
+			if _, err := exprfn.CompileRegex(value); err != nil {
 				return nil, fmt.Errorf("-if %s regex: %w", field, err)
 			}
 		}

@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -19,13 +18,16 @@ func hashSHA256(s string) string { return exprfn.SHA256(s) }
 func hashSHA1(s string) string   { return exprfn.SHA1(s) }
 func hashMD5(s string) string    { return exprfn.MD5(s) }
 
-// replaceRegex replaces all matches of a regex pattern in a string.
-func replaceRegex(s, pattern, replacement string) string {
-	re, err := regexp.Compile(pattern)
+// replaceRegex replaces all matches of a regex pattern in a string. The
+// pattern is compiled once (exprfn's cache; per call until 2026-12-25), and
+// one that does not compile is an error naming it: it returned s unchanged,
+// exit 0, until then.
+func replaceRegex(s, pattern, replacement string) (string, error) {
+	re, err := exprfn.CompileRegex(pattern)
 	if err != nil {
-		return s
+		return "", fmt.Errorf("replaceRegex: %w", err)
 	}
-	return re.ReplaceAllString(s, replacement)
+	return re.ReplaceAllString(s, replacement), nil
 }
 
 // CompileExprFilter compiles a boolean expression once and returns a filter function.
